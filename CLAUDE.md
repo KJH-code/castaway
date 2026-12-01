@@ -9,7 +9,7 @@
 - Three.js r128을 레포 안의 `engine/three.min.js`(603KB)에서 `<script src>`로 로드.
   게임에는 번들러·패키지 매니저·`node_modules` 없음. **바깥으로 나가지 않으므로 오프라인에서도 뜬다**
 - **데스크톱 판은 `desktop/`**(Electron 44 · electron-builder 26) — 게임을 감싸는 껍데기일 뿐이고 npm 은 이 폴더 안에만 있다(아래 '데스크톱 판')
-- 본편은 `island_world.html`(뼈대) + `presets/presets.js` + `engine/css/game.css` + `engine/js/*.js` 76개(코드 58 + 자료 18 — 몬스터 모델 다섯 포함)로 나뉘어 있다(보통 스크립트 · 차례대로 불러옴 — 아래 '파일 지도') · 아이템 367종 · 레시피 284개(설비 공정 38 포함 — 2026-11-04 바닷물 긷기 · 소금 졸이기를 더함)
+- 본편은 `island_world.html`(뼈대) + `presets/presets.js` + `engine/css/game.css` + `engine/js/*.js` 77개(코드 59 + 자료 18 — 몬스터 모델 다섯 포함)로 나뉘어 있다(보통 스크립트 · 차례대로 불러옴 — 아래 '파일 지도') · 아이템 367종 · 레시피 284개(설비 공정 38 포함 — 2026-11-04 바닷물 긷기 · 소금 졸이기를 더함)
 - 라이선스 GPL-3.0
 
 ## 폴더
@@ -17,7 +17,7 @@
 | 폴더 | 무엇 |
 |---|---|
 | `island_world.html` | 게임을 여는 파일(뼈대) — 이것만 맨 위에 둔다 |
-| `engine/` | **게임 엔진** — `three.min.js`(Three.js r128) · `css/game.css` · `js/*.js`(본편 코드 58개 + 자료 18개) · `native/`(C 로 짠 계산 토막과 그 빌드 결과) |
+| `engine/` | **게임 엔진** — `three.min.js`(Three.js r128) · `css/game.css` · `js/*.js`(본편 코드 59개 + 자료 18개) · `native/`(C 로 짠 계산 토막과 그 빌드 결과) |
 | `presets/` | **프리셋** — 코드가 아닌 값·자료 묶음: `presets.js`(그래픽·섬 프리셋 — 설정 창이 고른다) · `models/`(몹 모델 .glb) |
 | `beta/` | **베타 시험장** — `*_arena.html`(전투·구름·농성 시험장) · `build_sandbox.html` · `_v.html`. 본편과 따로 뜨는 한 파일짜리들이다 |
 | `env/` | **가상 환경** — 빌드에만 쓰는 도구(C 컴파일러 · 파이썬 가상 환경)를 받는 스크립트. 받아 온 것 자체는 레포에 안 담는다(`env/README.md`) |
@@ -64,7 +64,7 @@ python -m http.server 5173
 | `docs/notes/*.md` | **계통별 노트** — 무엇을 왜 그렇게 짰나 · 잰 값 · 같이 고칠 짝(아래 '계통별 노트') |
 | `presets/models/*.glb` | 몹 모델 — `bear_high` · `stormscale_wyrm` 은 아직 아무도 안 읽는다 · `azure_apocalypse` 는 애저 시험장(`docs/notes/arenas.md`) |
 
-**본편은 나뉘어 있다** — `island_world.html`(281줄 · HTML 뼈대뿐) + `engine/css/game.css` + `engine/js/*.js` 76개(코드 58 + 자료 18).
+**본편은 나뉘어 있다** — `island_world.html`(281줄 · HTML 뼈대뿐) + `engine/css/game.css` + `engine/js/*.js` 77개(코드 59 + 자료 18).
 js 는 **ES 모듈이 아니라 차례대로 불러오는 보통 스크립트**다(모듈은 `file://` 에서 안 뜬다 · 보통 스크립트는 전역 하나를 나눠 써서
 나누면서 고쳐 쓴 것이 없다). 번호가 곧 불러오는 차례다 — **불러오는 순간 바로 도는 코드는 위 파일 것만 쓸 수 있다**(함수 안에서
 부르는 것은 어느 파일 것이든 된다). 새 계통은 `99-main.js` 바로 위에 새 파일로 넣는 것이 쉽다. 파일별 설명(영어)은 `CODEMAP.md`.
@@ -90,6 +90,7 @@ js 는 **ES 모듈이 아니라 차례대로 불러오는 보통 스크립트**�
 | `31-cave10.js` | 동굴 지형 판 10 의 자료(`P.tv>=10` 일 때만) — 종류 `cv10Kind` · 자리 `cv10Layout` · 굴 부피 `cv10Field` · 겉 비울 원 `cv10Zones`(설계 `docs/notes/caves.md`) |
 | `31-cave10deco.js` | 동굴 판 10 의 안팎 장식 — 종유석 · 석순 · 기둥 · 휴석 웅덩이 · 고드름 · 돌 · 뿌리 · 고사리 · 이끼 · 빛나는 것 · 딸 것 `CV10.picks`(`cv10Deco` · 설계 `docs/notes/caves.md` 구현 메모(E)) |
 | `31-cave10mat.js` · `data-cave-textures.js` | 동굴 판 10 의 바위 껍데기 재질 — 굴 종류마다 사진 삼면 투영 + 무늬(유석 · 흐름 띠 · 석회 물결 · 사암 켜 · 물 얼룩) · 바닥 · 입구 이끼 · 횃불 쪽 젖은 번들(`cv10Mat` · `CV10.mat` 갈고리 · 설계 `docs/notes/caves.md` 구현 메모(D)) · 자료는 base64 — 읽지 말 것 |
+| `31-cave10flow.js` | 석회암 굴의 입체 유석 덮개 — 스밈 → 흐름 따라가기 → 껍데기를 나눠 띄운 막 · 굴 위 겉흙으로 양 · 빛깔(크림 · 황갈 · 꿀 · 적갈) · 빛 투과 재질 · 무늬(가장자리 띠 · 흐름 줄기 · 분필 · 미세 휴석) · 종유석 겉칠(`CVFS` · `cv10FlowMat` · `cvfsCoatAt` · 시험 `cvfsStats`/`cvfsSet` · `docs/notes/caves.md` '입체 유석 덮개') |
 | `32-caves.js` | 동굴(바위 굴집) `buildCaves` · 굴 바위의 참 꼴 `caveSolid`/`caveIn` · 굴 속 빛·바닥 `CAVE_GLSL`(가까운 방 여섯 — envPatch · 땅 셰이더가 읽는다) · `updateCaves` |
 | `33-crags.js` | 암벽 — 큰 바위 무리 `cragSites` · `cragMesh` · `cragFloor` |
 | `34-coast.js` | 바닷가 — 시스택·해식 아치·주상절리(`coastFloor` · `coastSolid`) |
@@ -422,7 +423,7 @@ node tools/probe.mjs island_world.html --do "hurtPL(40,'시험')" PL.hp
 - 몹을 본편에 들일 때 — 몸은 `scene` 에 숨겨 두고 돌려 쓴다 · `lightRole:'recv'` · 전역 이름 겹침은 '확인하는 법' 의 이어 붙이기 검사로 · 움직이면 `LIGHT.dirtyAt` · `q.slerpQuaternions(q0,q,w)` 에 자기를 넣지 말 것(r128 · mobs).
 - 애쉬스케일 `wClimb` 은 `wyv-sync` 가 안 옮긴다(wyvern · battle · night · siege 넷) · 본편 스킨워커 값은 아레나 `MP`/`SPD` 그대로(`MIM_P`/`MIM_SPD` — 아레나를 고치면 같이 · mobs).
 - 굴 속(지형 판 10)에서 땅 높이를 쓰는 새 놀이는 `heightAt` 대신 `groundY(x,z,y)` · 걷기 · 눈은 `caveHere`(좁은 질의 · `cv10Q` 는 넉넉해 벽 속까지 받는다 · 80-player.js · caves).
-- 굴 껍데기 무늬(31-cave10mat.js)는 줄을 빛깔 선으로 긋지 않는다(턱 · 경계는 폭 있는 그늘 · 잡음으로 끊김 — 가는 검은 선이 됐다) · 굴 장식 조각의 `aSp`(종유석 결 — 장식 바위 재질 `cvdrock-sp`)는 `cvdPcCap` 다시 엮기가 같이 옮긴다 · 유석은 아직 칠(입체 꼴은 다음 단계 · caves '굴을 실제처럼').
+- 굴 껍데기 무늬(31-cave10mat.js)는 줄을 빛깔 선으로 긋지 않는다(턱 · 경계는 폭 있는 그늘 · 잡음으로 끊김 — 가는 검은 선이 됐다) · 굴 장식 조각의 `aSp`(종유석 결 — 장식 바위 재질 `cvdrock-sp`)는 `cvdPcCap` 다시 엮기가 같이 옮긴다 · 석회암 굴 유석은 덮개 메시(`31-cave10flow.js` — 껍데기 `aFc` 1 은 둘레가 다 덮였을 때만 · 장식 속성을 더하면 `cvdSet` 도 · 줄 끝 `//` 주석 금지 · caves '입체 유석 덮개').
 - battle ↔ night ↔ azure_night 는 글자 그대로 · 다지류 모듈과 총 꾸러미는 crawler ↔ battle 글자 그대로(arenas).
 
 ## 함정
