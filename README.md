@@ -7,7 +7,7 @@ Three.js r128 · 빌드 과정 없음.
 island_world.html 을 브라우저로 열면 끝입니다.
 ```
 
-본편은 `island_world.html`(껍데기) + `engine/css/game.css` + `engine/js/*.js`(29개, 불러오는 차례대로 번호)로 나뉘어 있습니다.
+본편은 `island_world.html`(껍데기) + `engine/css/game.css` + `engine/js/*.js`(80개 — 코드 61 + 자료 19, 불러오는 차례대로 번호)로 나뉘어 있습니다.
 **`engine/` 와 `presets/` 폴더를 `island_world.html` 곁에 같이 두세요.** 어느 파일에 무엇이 있는지는 [CODEMAP.md](CODEMAP.md).
 한 파일로 묶으려면 `python3 tools/build_single.py` → `island_world_single.html`.
 
@@ -31,7 +31,7 @@ Windows 는 "PC 보호" 창에서 **추가 정보 → 실행**, macOS 는 **우�
 | 폴더 | 무엇 |
 |---|---|
 | `island_world.html` | 게임을 여는 파일(뼈대) — 이것만 맨 위에 둔다 |
-| `engine/` | **게임 엔진** — `three.min.js`(Three.js r128) · `css/game.css` · `js/*.js`(본편 코드 29개) · `native/`(C 로 짠 계산 토막과 그 빌드 결과) |
+| `engine/` | **게임 엔진** — `three.min.js`(Three.js r128) · `css/game.css` · `js/*.js`(본편 코드 61개 + 자료 19개) · `native/`(C 로 짠 계산 토막과 그 빌드 결과) |
 | `presets/` | **프리셋** — 코드가 아닌 값·자료 묶음: `presets.js`(그래픽·섬 프리셋 — 설정 창이 고른다) · `models/`(몹 모델 .glb) |
 | `beta/` | **베타 시험장** — `*_arena.html`(전투·구름·농성 시험장) · `build_sandbox.html` · `_v.html`. 본편과 따로 뜨는 한 파일짜리들이다 |
 | `env/` | **가상 환경** — 빌드에만 쓰는 도구(C 컴파일러 · 파이썬 가상 환경)를 받는 스크립트. 받아 온 것 자체는 레포에 안 담는다(`env/README.md`) |
