@@ -29,7 +29,8 @@ description: 서로 직접 닿지 않는 두 Claude Code 세션(예: 클라우�
    ```
    비밀값(토큰 · 비밀번호 · 키)은 넣지 않는다(스크립트도 흔한 꼴은 거절). 20,000자 이하.
 2. 지시서가 기대는 코드가 원격에 있어야 한다 — 내 변경이 아직 안 올라갔으면 사용자에게 먼저 올릴지 묻는다(이 저장소의 커밋 · push 규칙을 따른다).
-3. 보낸다: `node bridge.js send --title "<한 줄>" --file <지시서.md> [--target auto|code|relay|chat] [--role <KJH-LYJ 워커>] [--why "<까닭>"] [--base <브랜치>]`
+3. 보낸다: `node bridge.js send --title "<한 줄>" --file <지시서.md> [--target auto|code|relay|chat] [--role <KJH-LYJ 워커>] [--why "<까닭>"] [--base <브랜치>] [--via delegate|self|any]`
+   - `--via`: `delegate` = 받는 쪽 위임 매니저(부계정)로만 · `self` = 받는 세션이 직접 · `any`(기본) = 받는 쪽에 위임 매니저가 있으면 넘기고 없으면 직접. 주 계정 한도를 아끼려는 일이면 `delegate`.
    - `--role` 은 분업 표의 워커 이름(w-implement-lite · w-implement · w-implement-opus · w-design · w-data · w-experiment · w-chore …). 받는 쪽 위임 매니저가 그 등급으로 넘긴다.
 4. 사용자에게 알린다: ID · 제목 · "받는 쪽 세션에서 `/bridge 확인` 하라고 해 주세요".
 5. 결과 보기: `/bridge 결과` → `node bridge.js list` · `node bridge.js show <id>` → 결과가 merged 이고 원격에 올라갔으면 `git fetch` 후 그 커밋을 받아 이어서 일한다. 아직이면 "기다리는 중"이라고만 말한다(기다리며 되풀이해 조회하지 않는다).
@@ -44,12 +45,13 @@ description: 서로 직접 닿지 않는 두 Claude Code 세션(예: 클라우�
 1. `node bridge.js list --status pending` → 사용자에게 보여 주고 고르게 한다.
 2. `node bridge.js claim <id>` (다른 곳이 먼저 맡았으면 멈추고 알린다).
 3. 시작점 맞추기: 작업 폴더를 지시서의 시작점(보통 main 최신)으로 — 커밋 안 된 변경이 있으면 건드리지 말고 사용자에게 묻는다. 위임 매니저가 있으면 넘기기 직전에 저절로 받아 온다(동기화 '묻기'면 화면이 묻는다).
-4. 넘기기
-   - **위임 매니저가 있으면**: `node bridge.js inbox <id> --cwd <이 저장소의 절대 경로>` → 위임 매니저 '받은 지시서'로 들어간다(자동 처리가 켜져 있으면 바로 넘어감, 아니면 사용자가 [넘기기]). 상태는 sent.
-   - **없으면**: 이 세션이 직접 한다(사용자가 고른 모드대로 — 새 작업이므로 모드를 묻는다). 끝나면 5의 '손으로'.
+4. 넘기기 — 먼저 `node bridge.js detect` 로 이 PC 에 위임 매니저가 있는지 본다(맡기 전 목록을 보일 때 같이 알린다).
+   - **위임 매니저가 있고 via 가 `delegate` · `any` 면 묻지 않고 넘긴다**(모드도 묻지 않는다 — 일은 부계정이 한다): `node bridge.js inbox <id> --cwd <이 저장소의 절대 경로>` → 위임 매니저 '받은 지시서'로 들어간다(자동 처리가 켜져 있으면 바로 넘어감, 아니면 사용자에게 "위임 매니저 [받은 지시서]에서 [넘기기]"를 안내). 상태는 sent. 사용자가 이 메시지에서 "직접 해"라고 했을 때만 직접 한다.
+   - **via 가 `delegate` 인데 위임 매니저가 없으면** 맡지 않고(또는 맡은 것을 pending 으로 두고) 사용자에게 알린다.
+   - **위임 매니저가 없거나 via 가 `self` 면**: 이 세션이 직접 한다(새 작업이므로 모드를 묻는다). 끝나면 5의 '손으로'.
 5. 결과 올리기
    - 위임 매니저: 작업이 끝나거나 병합된 뒤 `node bridge.js collect` → 결과함에서 이 우편함 일의 결과(요약 · 바뀐 줄 · 검사 · 병합 여부 · 아직 안 올린 커밋)를 거둬 `results/<id>.md` 로 올린다. 아직 안 끝난 일은 waiting 에 남는다.
-   - 손으로: `node bridge.js result <id> --status done|failed|merged --file <요약.md> [--branch b]`
+   - 손으로: `node bridge.js result <id> --status done|failed|merged --file <요약.md> [--work-branch <일한 브랜치>]` — **`--branch` 는 우편함 브랜치라 일한 브랜치를 넣으면 다른 우편함에 써진다**
 6. 병합한 것을 원격(main 등)에 올리는 것은 **늘 사용자에게 묻고** 한다(위임 매니저의 [올리기] 또는 git push · 덮어쓰기 금지). 올렸으면 결과에 그렇게 적는다(`result` 를 다시 불러 요약에 한 줄).
 
 ## 그 밖

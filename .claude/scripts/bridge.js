@@ -12,13 +12,16 @@
  *
  * 사용(저장소 폴더 안에서, 또는 --repo 경로):
  *   node bridge.js init                                   우편함 브랜치가 없으면 만든다(README 한 장)
- *   node bridge.js send --title T --file spec.md [--target auto|code|relay|chat] [--role w-implement] [--why ..] [--base main] [--from 이름]
+ *   node bridge.js send --title T --file spec.md [--target auto|code|relay|chat] [--role w-implement] [--why ..] [--base main] [--from 이름] [--via delegate|self|any]
+ *                                                         via: delegate = 위임 매니저(부계정)로만 · self = 받는 세션이 직접 · any = 받는 쪽이 정함(기본 — 위임 매니저가 있으면 넘긴다)
+ *   node bridge.js detect                                 이 PC 에 위임 매니저가 있나(받은 지시서 · 결과함 폴더)
  *   node bridge.js list [--status pending]                할 일 목록(JSON)
  *   node bridge.js show <id>                              할 일 + 결과
  *   node bridge.js claim <id> [--by 이름]                  받는 쪽이 맡음
  *   node bridge.js inbox <id> --cwd <저장소 절대 경로> [--inbox 폴더]   위임 매니저 받은 지시서로 넣기(→ sent)
  *   node bridge.js collect [--outbox 폴더]                 위임 매니저 결과함에서 이 우편함 작업의 결과를 거둬 results/ 에
- *   node bridge.js result <id> --status done|failed|merged [--file 요약.md] [--branch b] [--job j]   손으로 결과 쓰기
+ *   node bridge.js result <id> --status done|failed|merged [--file 요약.md] [--work-branch b] [--job j]   손으로 결과 쓰기
+ *                                                         (--branch 는 늘 우편함 브랜치다 — 일한 브랜치는 --work-branch)
  *   node bridge.js cancel <id>
  * 공통: --remote <이름 또는 주소>(기본 origin — 다른 저장소 주소를 주면 그 저장소를 우편함으로) · --branch <이름>(기본 delegate-bridge)
  *       환경 변수 KJH_BRIDGE_REMOTE · KJH_BRIDGE_BRANCH 로도. 저장소의 .claude/bridge.json {"remote","branch"} 도 읽는다.
@@ -223,6 +226,12 @@ function run(argv) {
   const mb = new Mailbox(cfg);
   const who = String(args.from || args.by || gitRun(cfg.repo, ['config', 'user.name']).stdout.trim() || os.hostname()).slice(0, 80);
 
+  if (cmd === 'detect') { // 위임 매니저가 이 PC 에 있나 — 받은 지시서 폴더나 결과함이 있으면 있다고 본다
+    const ib = defaultInbox(); const ob = defaultOutbox();
+    const has = (d) => { try { return fs.statSync(d).isDirectory(); } catch (_) { return false; } };
+    return { ok: true, delegateManager: has(ib) || has(ob), inbox: ib, inboxExists: has(ib), outbox: ob, outboxExists: has(ob) };
+  }
+
   if (cmd === 'init') {
     mb.fetch();
     if (mb.tip) return { ok: true, created: false, remote: cfg.remote, branch: cfg.branch };
@@ -243,7 +252,8 @@ function run(argv) {
     const role = /^[\w:.-]{1,80}$/.test(String(args.role || '')) ? String(args.role) : '';
     const id = newId();
     const now = new Date().toISOString();
-    const meta = { id, title, status: 'pending', target, role, why: oneLine(args.why || '').slice(0, 200), base: oneLine(args.base || ''), from: who, created: now, updated: now };
+    const via = ['delegate', 'self', 'any'].includes(String(args.via || 'any')) ? String(args.via || 'any') : 'any';
+    const meta = { id, title, status: 'pending', target, via, role, why: oneLine(args.why || '').slice(0, 200), base: oneLine(args.base || ''), from: who, created: now, updated: now };
     mb.write({ [`tasks/${id}.md`]: makeDoc(meta, body) }, `bridge: 할 일 ${id} — ${title}`, (m) => (m.tip ? { [`tasks/${id}.md`]: makeDoc(meta, body) } : { 'README.md': README(cfg.branch), [`tasks/${id}.md`]: makeDoc(meta, body) }));
     return { ok: true, id, title, status: 'pending', remote: cfg.remote, branch: cfg.branch };
   }
@@ -252,7 +262,7 @@ function run(argv) {
     mb.fetch();
     const want = args.status && args.status !== true ? String(args.status).split(',') : null;
     const items = mb.tasks().filter((t) => !want || want.includes(t.status))
-      .map((t) => ({ id: t.id, title: t.title, status: t.status, target: t.target, role: t.role, from: t.from, created: t.created, updated: t.updated, by: t.by || '', job: t.job || '', result: t.result ? t.result.status : '' }));
+      .map((t) => ({ id: t.id, title: t.title, status: t.status, target: t.target, via: t.via || 'any', role: t.role, from: t.from, created: t.created, updated: t.updated, by: t.by || '', job: t.job || '', result: t.result ? t.result.status : '' }));
     return { ok: true, remote: cfg.remote, branch: cfg.branch, exists: !!mb.tip, tasks: items };
   }
 
@@ -309,7 +319,7 @@ function run(argv) {
     const status = String(args.status || '');
     if (!['done', 'failed', 'merged', 'cancelled'].includes(status)) throw new Fail('--status 는 done · failed · merged · cancelled 중 하나예요.', 2);
     const body = args.file && args.file !== true ? fs.readFileSync(String(args.file), 'utf8') : (!process.stdin.isTTY ? fs.readFileSync(0, 'utf8') : '');
-    const meta = { id, status, job: oneLine(args.job || ''), branch: oneLine(args.branch || ''), by: who, at: new Date().toISOString() };
+    const meta = { id, status, job: oneLine(args.job || ''), branch: oneLine(args['work-branch'] || ''), by: who, at: new Date().toISOString() };
     return { ok: true, task: mb.update(id, { status, job: meta.job || undefined }, `bridge: ${id} 결과 — ${status}`, { [`results/${id}.md`]: makeDoc(meta, body || '(요약 없음)') }) };
   }
 
