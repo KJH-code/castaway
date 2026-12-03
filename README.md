@@ -65,8 +65,9 @@ Windows 는 "PC 보호" 창에서 **추가 정보 → 실행**, macOS 는 **우�
 | presets/models/bear_high.glb | 북극곰 고해상 LOD (39,998 삼각형 · 정점색) |
 | presets/models/stormscale_wyrm.glb | 번개비늘 와이엄, power 60 (62,706 삼각형 · PBR 텍스처) |
 | presets/models/stone_colossus.glb | 용암 골렘, power 100 (250,012 삼각형 · PBR 텍스처) |
+| presets/models/azure_apocalypse.glb | 애저 아포칼립스 (약 20만 삼각형 · 뼈 · `tools/azure/` 로 만듦) — 애저 시험장이 줄여 넣어 읽는다 |
 
-`.glb` 셋은 **본 게임(`island_world.html`)이 아직 읽지 않습니다** — 몹 배치를 붙일 때
+`.glb` 넷은 **본 게임(`island_world.html`)이 아직 읽지 않습니다** — 몹 배치를 붙일 때
 쓰려고 미리 넣어둔 것입니다. 아레나 셋은 GLB 를 파일 안에 base64 로 박아 두고 직접 읽습니다.
 
 ---
