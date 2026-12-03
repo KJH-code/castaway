@@ -186,6 +186,14 @@ OUTLINE_NOTE = "(declarations only — ask with NEED for the whole file before e
 SLICE_NOTE = ("(a large file: its declarations, then the named parts in full. Copy SEARCH lines only from the "
               "text shown, or replace a whole function with SYMBOL)")
 CLOSING = "Reply now with ONE fenced RELAY block as described in OUTPUT FORMAT (strict)."
+# file names that are also everyday words: a task that says "main" or "README" is not asking for every
+# main.js / README.md in the repository (2026-12-02: a one-line README fix packed four unrelated files)
+COMMON_STEMS = frozenset({
+    "readme", "main", "index", "init", "__init__", "test", "tests", "spec", "util", "utils", "helper",
+    "helpers", "common", "core", "base", "config", "settings", "setup", "types", "style", "styles",
+    "license", "changelog", "notes", "todo", "data", "model", "models", "constants", "build", "skill",
+    "agent", "agents", "claude",
+})
 
 
 def _candidates(root, cfg, universe, task, explicit, log_text, status_entries, retry=(), index=None):
@@ -220,10 +228,17 @@ def _candidates(root, cfg, universe, task, explicit, log_text, status_entries, r
         if path:
             add(path)
     lowered = task.lower()
+    named_bases = {posixpath.basename(p).lower() for p in order}
     for path in universe:
-        stem = posixpath.splitext(posixpath.basename(path))[0]
-        if len(stem) >= 4 and stem.lower() in lowered:
-            add(path)
+        base = posixpath.basename(path).lower()
+        stem = posixpath.splitext(base)[0]
+        if len(stem) < 4 or stem not in lowered or path in order:
+            continue
+        if base in named_bases:
+            continue  # the task named one file of this name (README.md …): not every file called that
+        if stem in COMMON_STEMS and not re.search(r"(?<![\w-])" + re.escape(base) + r"(?!\w)", lowered):
+            continue  # an everyday word (main, index, readme, skill …): only when the file name itself is written
+        add(path)
 
     ranked, outlines = [], []
     if index:

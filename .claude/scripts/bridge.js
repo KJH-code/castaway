@@ -37,6 +37,21 @@ const STATUSES = ['pending', 'claimed', 'sent', 'done', 'failed', 'merged', 'can
 const TARGETS = ['auto', 'code', 'relay', 'chat'];
 const MARK = (id) => `[bridge:${id}]`;
 
+// 위임 매니저에 넘길 본문 — 일하는 모델(부계정 claude.ai 채팅일 수도)이 그대로 읽는다. 받는 세션만 쓰는 칸
+// (# 시작점 · # 결과 — 위임 매니저가 작업 폴더 · 병합을 스스로 한다)은 뺀다. 코드 울타리 속 '#' 줄은 제목으로 안 본다.
+const RECEIVER_ONLY = /^#\s*(시작점|결과)\s*$/;
+function forWorker(body) {
+  const out = [];
+  let fence = false;
+  let skip = false;
+  for (const line of String(body || '').split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    else if (!fence && /^#\s/.test(line)) skip = RECEIVER_ONLY.test(line.trim());
+    if (!skip) out.push(line);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 function parseArgs(argv) {
   const out = { _: [] };
   for (let i = 0; i < argv.length; i += 1) {
@@ -308,8 +323,9 @@ function run(argv) {
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${id}-bridge.md`);
     const head = { cwd, target: t.target || 'auto', role: t.role || '', why: t.why || '', title: `${t.title}` };
-    // 위임 매니저 결과함에서 이 우편함 일을 찾을 표시를 본문 첫 줄에(결과 기록은 지시 앞 600자를 남긴다)
-    fs.writeFileSync(file, makeDoc(head, `${MARK(id)} 우편함(${cfg.branch})에서 온 일 · 보낸 쪽: ${t.from || '?'}\n\n${t.body}`), 'utf8');
+    // 위임 매니저 결과함에서 이 우편함 일을 찾을 표시를 본문 첫 줄에(결과 기록은 지시 앞 600자를 남긴다) —
+    // 우편함 · 보낸 쪽 이야기는 일하는 모델에게 쓸모가 없어 표시와 제목만 둔다
+    fs.writeFileSync(file, makeDoc(head, `${MARK(id)} ${t.title || ''}`.trim() + `\n\n${forWorker(t.body)}`), 'utf8');
     const after = mb.update(id, { status: 'sent', by: t.by || who }, `bridge: ${id} 위임 매니저로 보냄`);
     return { ok: true, file, task: { id, status: after.status } };
   }
@@ -363,4 +379,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { run, parseDoc, makeDoc, Mailbox, MARK, STATUSES };
+module.exports = { run, parseDoc, makeDoc, Mailbox, MARK, STATUSES, forWorker };
