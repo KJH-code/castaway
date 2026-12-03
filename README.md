@@ -50,6 +50,15 @@ Windows 는 "PC 보호" 창에서 **추가 정보 → 실행**, macOS 는 **우�
 | **beta/mixed_arena.html** | 섞인 시험장 — 북극곰 1 · 가고일 3 · 입장 전 장비와 짐을 정한다 |
 | **beta/gargoyle_arena.html** | 곤충형 가고일 전투 시험장 — 무기 5종 · 모델 내장 5 MB |
 | **beta/bear_arena.html** | 북극곰 전투 시험장 — 내려찍기(볼리베어 Q) · 뼈대 자동 생성 · 무기 5종 · 1.6 MB |
+| **beta/siege_arena.html** | 농성 시험장 — 몹 여럿이 거점을 친다 |
+| **beta/battle_arena.html** | 편싸움 시험장 — 몹끼리 편을 갈라 싸운다 |
+| **beta/night_arena.html** | 밤 시험장 — 편싸움을 밤에 |
+| **beta/azure_night_arena.html** | 밤 애저 시험장 — 밤 시험장에 애저 아포칼립스를 더한 판 |
+| **beta/azure_arena.html** | 애저 아포칼립스 시험장 — 거동 · 자세 · 공격의 원본 |
+| **beta/crawler_arena.html** | 다지류 시험장 — 다지류 모듈 · 총 꾸러미의 원본 |
+| **beta/cloud_arena.html** | 구름 시험장 — 본편 하늘 · 구름 · 날씨를 그대로 옮기고 손잡이 다섯을 단 판 |
+| **beta/mimic_arena.html** | 스킨워커 시험장 — 21 MB |
+| **beta/wildlife_arena.html** | 들짐승 시험장 — 본편 97-animals.js · 97-sheep.js 를 그대로 읽는다 |
 | **docs/CASTAWAY_개발요약.md** | 설계 전반 — 지형 · 제작 트리 · 설비 · 몹 · 저장 |
 | **docs/CASTAWAY_전사_초반부.md** | 초반 개발 대화 원문 |
 | **docs/CASTAWAY_전사_2차.md** | 2차 작업 기록 — 돌창 · 설비 용기화 · 파워레벨 |
