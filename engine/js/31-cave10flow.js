@@ -17,7 +17,7 @@ const CVFS={ on:true, budget:1.0, maxTri:30000, k:3, cell:8, q:[], cur:null, tEn
   SH:{
     /* 절리 칸(휨 전 1.9 m → 1.2~4.3 m) · 켜 스밈 칸(직각 방위) · 켜 스밈 몫 */
     jSp:1.9, bSp:5.0, bK:0.35,
-    /* (A) 마른 층도 조금은(흙 적은 굴 — 흰 유석이 드물게)   // 굴 층(마름 · 보통 · 화려 — 셰이더 wsh 와 같은 갈래)마다 젖음 몫 · 흐름 수 상한 */
+    /* 굴 층(마름 · 보통 · 화려 — 셰이더 wsh 와 같은 갈래)마다 젖음 몫 · 흐름 수 상한 — (A) 마른 층도 조금은(흙 적은 굴 — 흰 유석이 드물게) */
     tier:[0.12,0.40,0.80], cap:[[2,10],[15,40],[40,80]],
     /* 스밈 걸러냄 — 바닥 위 높이 · 처마 밑 아님 · 입구에서 10.6 m(aSky<0.12) · 서로 떨어짐 */
     fhLo:0.8, fhHi:7.5, nyLo:-0.35, dIn:10.6, sep:0.8,
@@ -29,7 +29,7 @@ const CVFS={ on:true, budget:1.0, maxTri:30000, k:3, cell:8, q:[], cur:null, tEn
     T:[0.03,0.12], Tfl:0.03, tng:[0.25,0.35], tngL:0.8,
     /* 볼록 덩이(+50%) · 덩이 칸 · 비탈 테라스 세기 · 간격 */
     lobe:0.5, lobeC:0.35, terA:0.30, terSp:[0.3,0.6],
-    /* 아래 끝 둥근 혀 길이(끝 너비 비) · 바닥 판 가장자리가 녹아드는 너비(m)                                      // 아래 끝 둥근 혀가 나가는 길이(끝 너비 비) */
+    /* 아래 끝 둥근 혀가 나가는 길이(끝 너비 비) · 바닥 판 가장자리가 녹아드는 너비(m) */
     ext:[0.10,0.45], tap:[0.15,0.30],
     capW:0.35, eye:[1.0,2.2], capEye:0.10, capFl:0.04, curv:0.45, hIn:0.005, bury:-0.015, buryW:0.04, ring:0.35 },
   /* 빛 상수(#define 으로 박는다 — 바꾸면 재질을 다시 짜야 먹는다 · 열쇠에 든다). 바탕은 선형 · 휘도는 껍데기가 칠하던 유석(fcol ≈ 0.80)에 맞춤 */
@@ -492,7 +492,8 @@ const CVFS_VMAIN=`#include <begin_vertex>
 #else
     vFsZ=textureLod(cmZ,w4.xyz/6.0,0.0); vFsGx=textureLod(cmZ,vec3(w4.x/3.0,w4.y/4.0,0.53),0.0); vFsGz=textureLod(cmZ,vec3(w4.z/3.0,w4.y/4.0,0.53),0.0);
 #endif
-  }`;   // (값) 큰 얼룩 잡음(0.375~3 m) · 벽 무늬의 낮은 잡음(Gl)은 정점에서(정점 간격 ≈ 17 cm) — 화소마다 3 차원 읽기 셋을 던다
+  }`;
+/* (위 셰이더 글 값) 큰 얼룩 잡음(0.375~3 m) · 벽 무늬의 낮은 잡음(Gl)은 정점에서(정점 간격 ≈ 17 cm) — 화소마다 3 차원 읽기 셋을 던다 */
 const CVFS_FRAG=`varying float vCv10Sky, vCv10Deep;
 uniform vec4 uCv10Glow;
 varying vec3 vFsW, vFsN;

@@ -32,9 +32,9 @@ function cvdInit(){
     /* (FX 12) 종유석 · 석순 · 고드름의 흘러내린 결 — 조각 정점이 aSp(축 밑동 세계 x · z · 길이 t · 2+씨(석회 매달림) · 3+씨(용암) · 4+씨(석회 석순))를 싣고
        조각 셰이더가 화소마다 세로 홈 · 골(홈 짙게 · 등 밝게) · 마디 · 혹 · 끝 밝음 · 세로 줄무늬를 그린다(조각 정점이 성겨 정점으로는 홈이 안 선다 · 빛은 정점에서 세는 램버트라 빛깔로).
        aSp 가 없는 메시(미리 짜기 견본)는 기본값 (0,0,0,1) — w<1.5 라 손대지 않는다 */
-    { const m=CVD.mats.rock; m.onBeforeCompile=sh=>{
+    { const m=CVD.mats.rock; m.onBeforeCompile=(sh,r)=>{
         /* WebGL1 이면 손대지 않는다 — 아래 조각 셰이더가 uint · sampler3D · textureLod 를 써서 WebGL1 에선 짜기가 실패해 장식이 통째로 사라졌다(리뷰 상 1) */
-        if(!(typeof renderer!=='undefined'&&renderer&&renderer.capabilities.isWebGL2)||typeof THREE.DataTexture3D!=='function') return;
+        if(!(r&&r.capabilities&&r.capabilities.isWebGL2)||typeof THREE.DataTexture3D!=='function') return;
         /* (유석 겉칠) aFo = (몫 0~1 · 그 굴 유석 빛깔 값 k) — 31-cave10flow.js 가 덮개를 다 지은 뒤 붙인다(없으면 0 — 손대지 않는다).
            몫만큼 법선 쪽으로 1~4 cm 부풀리고(정점 셰이더 — CPU 지오메트리는 그대로) 빛깔을 그 굴 유석 빛깔로 · 흘러내린 세로 결 · 젖은 톤 */
         const PL=(typeof CVFS!=='undefined'&&CVFS.OPT&&CVFS.OPT.pal)||[[0.5,0.5,0.5],[0.5,0.5,0.5],[0.5,0.5,0.5],[0.5,0.5,0.5]], v3=a=>'vec3('+a.map(x=>(+x).toFixed(4)).join(',')+')';
@@ -61,7 +61,7 @@ function cvdInit(){
        u = 물이 흘러 내려가는 쪽으로 잰 자리(종유석 밑동 0 → 끝 1 · 석순 밑동 0 → 꼭대기 1 · 기둥은 가운데 쪽이 끝).
        ① 길이 따라 빛깔 — 종유석 밑동(천장 쪽)은 먼지 낀 회갈 · 몸통은 그 굴 유석 빛깔(aFo.y = 굴 갈래 + 1 · 없으면 정점 빛깔) · 끝은 희고 젖음(물막 반짝임 · 얇은 끝은 횃불이 뒤면 호박빛 비침)
        ② 흘러내린 세로 결 — 둘레 각의 (cos, sin) 과 높이로 3 차원 잡음을 읽는다(이음매 없음 · 높이 따라 결이 끊기고 굽는다)
-       ③ 성장 테 — 높이 약 2.7 cm 간격(잡음은 테 자리만 흔든다 — 간격을 잡음으로 나누면 세계 높이가 커서 화소마다 테가 튀었다) · 테마다 해시 톤 · 경계는 넓게 섞음(가는 선 없음) · 석순은 3~10 cm 의 둥근 켜를 위 밝음 · 아래 그늘로
+       ③ 성장 테 — 높이 약 2.7 cm 간격(잡음은 테 자리만 흔든다 — 간격을 잡음으로 나누면 세계 높이가 커서 화소마다 테가 튀었다) · 테마다 해시 톤 · 경계는 넓게 섞음(가는 선 없음) · 석순은 약 7 cm(잡음은 켜 자리만 흔든다) 의 둥근 켜를 위 밝음 · 아래 그늘로
        ④ 작은 혹 · 오돌토돌 — 잔 잡음. 마른 데는 무광(정반사 없음) — 결이 세면 청동 · 약하면 민무늬였다: 결 ±15 % · 테 ±9 % · 채도는 낮게 */
     float stc=step(kd,2.5), sgm=step(3.5,kd)*step(kd,4.5), pil=step(4.5,kd);
     float u=stc>0.5?t:(sgm>0.5?t:(t<0.5?t*2.0:(1.0-t)*2.0)), up=pil>0.5?step(0.5,t):stc;
@@ -93,7 +93,7 @@ function cvdInit(){
     diffuseColor.rgb=mix(diffuseColor.rgb,c*${CO.amb.toFixed(3)},1.0-cw0);
     totalEmissiveRadiance+=(1.0-cw0)*c*cmTC*(cmT.w*at*${CO.k.toFixed(3)})*E;
     if(tip>0.01&&cmT.w>0.0){ vec3 V=normalize(cmEye-vSpP);
-      float nh=max(dot(nW,normalize(Lt+V)),0.0), fr=0.03+0.97*pow(1.0-max(dot(nW,V),0.0),5.0);
+      float nh=max(dot(nW,normalize(Lt+V)),0.0), fr=0.03+0.97*pow(clamp(1.0-dot(nW,V),0.0,1.0),5.0);
       totalEmissiveRadiance+=cmTC*(cmT.w*at*tip*(pow(nh,60.0)*6.0*fr+0.5*pow(max(dot(V,0.0-Lt),0.0),3.0)*vec3(1.0,0.55,0.12)*stc));
     }
    }
@@ -112,7 +112,8 @@ function cvdInit(){
     float cw=smoothstep(0.0,1.0,vFo.x); vec3 nW=normalize(vSpN)*(gl_FrontFacing?1.0:-1.0), tv=cmTP-vSpP; float tl=length(tv), at=clamp(1.0-tl/max(cmT.x,1e-3),0.0,1.0); at*=at;
     vec3 E=clamp((vec3(dot(nW,tv/max(tl,1e-4)))+vec3(0.40,0.26,0.19))/vec3(1.40,1.26,1.19),0.0,1.0);
     diffuseColor.rgb=mix(diffuseColor.rgb,fc*${CO.amb.toFixed(3)},cw);   // 정점 빛(둘레빛)은 조금만 남기고
-    totalEmissiveRadiance+=cw*fc*cmTC*(cmT.w*at*${CO.k.toFixed(3)})*E; }`); };   // 횃불은 화소에서(덮개와 같은 감쇠 · 빛깔마다 감싸기)
+    /* 횃불은 화소에서(덮개와 같은 감쇠 · 빛깔마다 감싸기) */
+    totalEmissiveRadiance+=cw*fc*cmTC*(cmT.w*at*${CO.k.toFixed(3)})*E; }`); };
       m.customProgramCacheKey=()=>'cvdrock-sp'; }
     for(const k of ['rock','sheet','water']) envPatch(CVD.mats[k]);   // 굴 속 어둠 · 굴 불빛(CAVE_GLSL)을 받게 — 장식은 LIGHT 배역 훑기에 안 걸려 예전엔 깊은 데에서도 밖처럼 밝았다(독립 검수 C3)
   }
