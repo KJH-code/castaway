@@ -34,7 +34,8 @@ description: 서로 직접 닿지 않는 두 Claude Code 세션(예: 클라우�
 3. 보낸다: `node bridge.js send --title "<한 줄>" --file <지시서.md> [--target auto|code|relay|chat] [--role <KJH-LYJ 워커>] [--why "<까닭>"] [--base <브랜치>] [--via delegate|self|any]`
    - `--via`: `delegate` = 받는 쪽 위임 매니저(부계정)로만 · `self` = 받는 세션이 직접 · `any`(기본) = 받는 쪽에 위임 매니저가 있으면 넘기고 없으면 직접. 주 계정 한도를 아끼려는 일이면 `delegate`.
    - `--role` 은 분업 표의 워커 이름(w-implement-lite · w-implement · w-implement-opus · w-design · w-data · w-experiment · w-chore …). 받는 쪽 위임 매니저가 그 등급으로 넘긴다.
-4. 사용자에게 알린다: ID · 제목 · "받는 쪽 세션에서 `/bridge 확인` 하라고 해 주세요".
+4. 사용자에게 알린다: ID · 제목 · "받는 쪽 세션에서 `/bridge 확인` 하라고 해 주세요"(받는 PC 의 위임 매니저 0.15+ 가 '우편함 감시'를 켰으면 그 말은 빼고 "앱이 저절로 받아요").
+   - **신호 PR** — 저장소에 head 가 `delegate-bridge-signal` 인 열린 PR 이 있으면(받는 쪽 위임 매니저 0.15.1+ 가 결과를 올릴 때 거기 댓글을 단다) 보낸 뒤 그 PR 을 구독해 둔다(PR 활동 구독 도구). 댓글로 깨어나면 5의 결과 보기를 하고 사용자에게 먼저 알린다 — 사용자가 "브릿지 결과"라고 말하지 않아도 된다. 없으면 만들자고 사용자에게 한 번 묻는다(같이 쓰는 저장소 · 병합하지 않는 초안 PR · 설명 파일 한 장).
 5. 결과 보기: `/bridge 결과` → `node bridge.js list` · `node bridge.js show <id>` → 결과가 merged 이고 원격에 올라갔으면 `git fetch` 후 그 커밋을 받아 이어서 일한다. 아직이면 "기다리는 중"이라고만 말한다(기다리며 되풀이해 조회하지 않는다).
 
 ## 받는 쪽 — `/bridge 확인`
