@@ -672,7 +672,8 @@ function cv10Mat(kind){
   /* (FS) 석회암 굴은 입체 유석 덮개(31-cave10flow.js — 이 파일보다 뒤에 읽히니 부를 때 본다)가 켜져 있으면 칠한 유석을 끈다(CM_FSO) · 켬/끔이 바뀌면 새 재질 */
   const fso=key==='karst'&&typeof CVFS!=='undefined'&&!!CVFS.on;
   if(CMAT.mats[key]&&!!CMAT.mats[key].userData.fso===fso) return CMAT.mats[key];
-  if(CMAT.mats[key]){ CMAT.mats[key].dispose(); delete CMAT.mats[key]; }   // 켬/끔(cvfsSet)으로 바뀐 옛 재질은 버린다(쌓이지 않게)
+  /* 켬/끔(cvfsSet)으로 바뀐 옛 재질은 버린다(쌓이지 않게) */
+  if(CMAT.mats[key]){ CMAT.mats[key].dispose(); delete CMAT.mats[key]; }
   cmPhotos();
   const m=new THREE.MeshLambertMaterial({color:0xffffff});
   const gl=(typeof CV10_GLOW!=='undefined'&&(CV10_GLOW[key]||CV10_GLOW.shelter))||[0,0,0,0];
@@ -773,7 +774,8 @@ CV10.onBuild.push(rec=>{
   g.setAttribute('aLay',new THREE.BufferAttribute(lay,3));
   const ao=new Float32Array(nv).fill(1), fh=new Float32Array(nv).fill(-2), su=new Float32Array(nv*2);   // aFh 굽기 전 −2 — 셰이더가 수위 무늬를 끈다(lvOK)
   g.setAttribute('aAo',new THREE.BufferAttribute(ao,1)); g.setAttribute('aFh',new THREE.BufferAttribute(fh,1)); g.setAttribute('aSu',new THREE.BufferAttribute(su,2));
-  if(rec.c.kind==='karst') g.setAttribute('aFc',new THREE.BufferAttribute(new Float32Array(nv),1));   // (FS) 덮개 둘레 몫 — 0 으로 미리 세우고 값은 덮개를 다 지은 뒤 쓴다(그려진 뒤 새 속성을 붙이지 않게 · 31-cave10flow.js)
+  /* (FS) 덮개 둘레 몫 — 0 으로 미리 세우고 값은 덮개를 다 지은 뒤 쓴다(그려진 뒤 새 속성을 붙이지 않게 · 31-cave10flow.js) */
+  if(rec.c.kind==='karst') g.setAttribute('aFc',new THREE.BufferAttribute(new Float32Array(nv),1));
   CMAT.ao.q=CMAT.ao.q.filter(J=>J.rec!==rec);
   CMAT.ao.q.push({rec,g,pos:g.attributes.position.array,nor:g.attributes.normal.array,ao,fh,su,nv,i:0,ms:0});
   m.onBeforeRender=cmTick;

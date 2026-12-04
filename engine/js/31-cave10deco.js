@@ -33,13 +33,17 @@ function cvdInit(){
        조각 셰이더가 화소마다 세로 홈 · 골(홈 짙게 · 등 밝게) · 마디 · 혹 · 끝 밝음 · 세로 줄무늬를 그린다(조각 정점이 성겨 정점으로는 홈이 안 선다 · 빛은 정점에서 세는 램버트라 빛깔로).
        aSp 가 없는 메시(미리 짜기 견본)는 기본값 (0,0,0,1) — w<1.5 라 손대지 않는다 */
     { const m=CVD.mats.rock; m.onBeforeCompile=sh=>{
+        /* WebGL1 이면 손대지 않는다 — 아래 조각 셰이더가 uint · sampler3D · textureLod 를 써서 WebGL1 에선 짜기가 실패해 장식이 통째로 사라졌다(리뷰 상 1) */
+        if(!(typeof renderer!=='undefined'&&renderer&&renderer.capabilities.isWebGL2)||typeof THREE.DataTexture3D!=='function') return;
         /* (유석 겉칠) aFo = (몫 0~1 · 그 굴 유석 빛깔 값 k) — 31-cave10flow.js 가 덮개를 다 지은 뒤 붙인다(없으면 0 — 손대지 않는다).
            몫만큼 법선 쪽으로 1~4 cm 부풀리고(정점 셰이더 — CPU 지오메트리는 그대로) 빛깔을 그 굴 유석 빛깔로 · 흘러내린 세로 결 · 젖은 톤 */
         const PL=(typeof CVFS!=='undefined'&&CVFS.OPT&&CVFS.OPT.pal)||[[0.5,0.5,0.5],[0.5,0.5,0.5],[0.5,0.5,0.5],[0.5,0.5,0.5]], v3=a=>'vec3('+a.map(x=>(+x).toFixed(4)).join(',')+')';
         /* 겉칠 화소는 덮개처럼 화소에서 횃불 빛을 센다(장식은 정점 램버트라 같은 팔레트가 덜 따뜻했다) — 껍데기 · 덮개와 같은 횃불 유니폼(CMAT · cmTick 이 채운다) */
         const CO=(typeof CVFS!=='undefined'&&CVFS.OPT&&CVFS.OPT.coat)||{amb:0.15,k:1,s:[[0.7,0.7,0.7],[0.7,0.7,0.7],[0.7,0.7,0.7]]};
-        if(typeof CMAT!=='undefined') Object.assign(sh.uniforms,{cmT:CMAT.torch, cmTP:CMAT.tpos, cmTC:CMAT.tcol, cmEye:CMAT.eye, cmZ:(typeof cmNoise3==='function'?cmNoise3():{value:null})});   // cmZ — 겉칠 세로 줄기 잡음(덮개 · 껍데기와 같은 3 차원 잡음)
-        sh.vertexShader='attribute vec4 aSp;\nattribute vec2 aFo;\nvarying vec4 vSp;\nvarying vec3 vSpP, vSpN;\nvarying vec2 vFo;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n  transformed+=objectNormal*(aFo.x*(0.012+0.028*aFo.x+0.02*step(1.5,aSp.w)*step(floor(aSp.w),2.5)*smoothstep(0.82,1.0,aSp.z))); vFo=aFo; vSpN=mat3(modelMatrix)*objectNormal;\n  vSp=aSp; vSpP=(modelMatrix*vec4(transformed,1.0)).xyz;');   // 종유석(2+씨) 끝 18 % 는 2 cm 더 — 둥근 방울
+        /* cmZ — 겉칠 세로 줄기 잡음(덮개 · 껍데기와 같은 3 차원 잡음) */
+        if(typeof CMAT!=='undefined') Object.assign(sh.uniforms,{cmT:CMAT.torch, cmTP:CMAT.tpos, cmTC:CMAT.tcol, cmEye:CMAT.eye, cmZ:(typeof cmNoise3==='function'?cmNoise3():{value:null})});
+        /* 종유석(2+씨) 끝 18 % 는 2 cm 더 — 둥근 방울 */
+        sh.vertexShader='attribute vec4 aSp;\nattribute vec2 aFo;\nvarying vec4 vSp;\nvarying vec3 vSpP, vSpN;\nvarying vec2 vFo;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n  transformed+=objectNormal*(aFo.x*(0.012+0.028*aFo.x+0.02*step(1.5,aSp.w)*step(floor(aSp.w),2.5)*smoothstep(0.82,1.0,aSp.z))); vFo=aFo; vSpN=mat3(modelMatrix)*objectNormal;\n  vSp=aSp; vSpP=(modelMatrix*vec4(transformed,1.0)).xyz;');
         sh.fragmentShader='varying vec4 vSp;\nvarying vec3 vSpP, vSpN;\nvarying vec2 vFo;\nuniform vec4 cmT;\nuniform vec3 cmTP, cmTC, cmEye;\nuniform mediump sampler3D cmZ;\nfloat cvdH1(float a){ uint h=uint(int(a))*0x9E3779B1u; h^=h>>15u; h*=0x2C1B3C6Du; h^=h>>12u; return float(h)*(1.0/4294967296.0); }\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
   float spFw=fwidth(vSpP.y);
   if(vSp.w>1.5){ float kd=floor(vSp.w), sd=vSp.w-kd, an=atan(vSpP.z-vSp.y,vSpP.x-vSp.x), t=clamp(vSp.z,0.0,1.0), ph=sd*37.0, nG=5.0+floor(sd*5.0);
@@ -57,7 +61,7 @@ function cvdInit(){
        u = 물이 흘러 내려가는 쪽으로 잰 자리(종유석 밑동 0 → 끝 1 · 석순 밑동 0 → 꼭대기 1 · 기둥은 가운데 쪽이 끝).
        ① 길이 따라 빛깔 — 종유석 밑동(천장 쪽)은 먼지 낀 회갈 · 몸통은 그 굴 유석 빛깔(aFo.y = 굴 갈래 + 1 · 없으면 정점 빛깔) · 끝은 희고 젖음(물막 반짝임 · 얇은 끝은 횃불이 뒤면 호박빛 비침)
        ② 흘러내린 세로 결 — 둘레 각의 (cos, sin) 과 높이로 3 차원 잡음을 읽는다(이음매 없음 · 높이 따라 결이 끊기고 굽는다)
-       ③ 성장 테 — 높이 1~4 cm 간격(잡음으로 들쭉날쭉) · 테마다 해시 톤 · 경계는 넓게 섞음(가는 선 없음) · 석순은 3~10 cm 의 둥근 켜를 위 밝음 · 아래 그늘로
+       ③ 성장 테 — 높이 약 2.7 cm 간격(잡음은 테 자리만 흔든다 — 간격을 잡음으로 나누면 세계 높이가 커서 화소마다 테가 튀었다) · 테마다 해시 톤 · 경계는 넓게 섞음(가는 선 없음) · 석순은 3~10 cm 의 둥근 켜를 위 밝음 · 아래 그늘로
        ④ 작은 혹 · 오돌토돌 — 잔 잡음. 마른 데는 무광(정반사 없음) — 결이 세면 청동 · 약하면 민무늬였다: 결 ±15 % · 테 ±9 % · 채도는 낮게 */
     float stc=step(kd,2.5), sgm=step(3.5,kd)*step(kd,4.5), pil=step(4.5,kd);
     float u=stc>0.5?t:(sgm>0.5?t:(t<0.5?t*2.0:(1.0-t)*2.0)), up=pil>0.5?step(0.5,t):stc;
@@ -74,10 +78,10 @@ function cvdInit(){
     float sv=0.55*N.r+0.45*N.a, gro=pil*(1.0-smoothstep(0.15,0.40,abs(t-0.5)));
     c*=0.80+0.40*smoothstep(0.30,0.68,sv)+gro*0.24*(smoothstep(0.35,0.60,N.g)-0.5);
     c=mix(c,c*${v3((typeof CVFS!=='undefined'&&CVFS.OPT&&CVFS.OPT.amb)||[1.02,0.80,0.56])},0.55*(1.0-smoothstep(0.30,0.42,sv))*(1.0-dust));
-    float rb=vSpP.y/(0.016+0.022*N.g)+2.0*(N.b-0.5), rk=floor(rb), rf=rb-rk;
+    float rb=vSpP.y/0.027+2.0*(N.b-0.5)+1.6*(N.g-0.5), rk=floor(rb), rf=rb-rk;
     float rt=mix(cvdH1(rk),cvdH1(rk+1.0),smoothstep(0.30,0.70,rf)), rK=1.0-smoothstep(0.006,0.016,spFw);
     c*=1.0+0.22*(rt-0.5)*rK*(1.0-gro);
-    float sb=vSpP.y/(0.045+0.05*N.g)+1.5*(N.r-0.5), sf=fract(sb), sK=(1.0-up)*smoothstep(0.12,0.30,u)*(1.0-smoothstep(0.80,0.95,u))*(1.0-smoothstep(0.010,0.030,spFw));
+    float sb=vSpP.y/0.07+1.5*(N.r-0.5)+1.2*(N.g-0.5), sf=fract(sb), sK=(1.0-up)*smoothstep(0.12,0.30,u)*(1.0-smoothstep(0.80,0.95,u))*(1.0-smoothstep(0.010,0.030,spFw));
     c*=1.0+sK*(0.30*(smoothstep(0.0,0.35,sf)*(1.0-smoothstep(0.35,1.0,sf))-0.40)+0.10*(cvdH1(floor(sb)+7.0)-0.5));
     c*=1.0+0.10*(Nf.a-0.5)+0.06*smoothstep(0.62,0.78,Nf.r);
     float tip=smoothstep(0.80,0.97,u)*(1.0-pil);
@@ -546,7 +550,8 @@ function* cvdKarstSpeleo(X){
   /* 기둥 — 낮은 방 자리(천장−바닥 < 3.2). 낮은 자리가 없으면 가장 낮은 두어 곳 */
   const cand=[], colMk=(x,z,f,c,wd)=>{ const rmin=0.14+0.16*rnd(), rmax=rmin*(1.5+0.7*rnd()), ph=rnd()*6, cf=cvdCol(X,0.9+0.2*rnd(),0.8,ph), h=c-f+0.2;
       const pv0=A.p.length/3, it=cvdRev(A,x,f-0.1,z,0,1,0,h,t=>rmin+(rmax-rmin)*Math.pow(Math.abs(2*t-1),1.7),10,8,cf); it.acc=A;
-      { const pv1=A.p.length/3, sw=5+((Math.imul(Math.round(x*97)|0,374761393)^Math.imul(Math.round(z*97)|0,668265263))>>>8)%997/1000;   // (무늬) 기둥 결 — aSp(축 밑동 x · z · 높이 비 · 5+씨) · 해시는 자리에서(난수를 더 안 뽑는다)
+      /* (무늬) 기둥 결 — aSp(축 밑동 x · z · 높이 비 · 5+씨) · 해시는 자리에서(난수를 더 안 뽑는다) */
+      { const pv1=A.p.length/3, sw=5+((Math.imul(Math.round(x*97)|0,374761393)^Math.imul(Math.round(z*97)|0,668265263))>>>8)%997/1000;
         if(!A.s) A.s=[]; while(A.s.length<pv0*4) A.s.push(0,0,0,0); for(let v=pv0;v<pv1;v++) A.s.push(x,z,Math.min(1,Math.max(0,(A.p[v*3+1]-(f-0.1))/h)),sw); }
       cvdLog(X,'column',x,z,f-0.1,c+0.1,rmax); cvdBlock(X,x,z,(rmin+rmax)*0.5*1.15,f,c); };
   for(const q of cells){ if(cvdT()) yield; if(!X.ceil[q]) continue; cvdAt(X,q,0.5,0.5,o); const g=o.c-o.f; if(o.wd<1.6||o.d<4||g>4.4||o.sf>0.35||o.sc>0.35) continue;
@@ -978,7 +983,8 @@ function cvdSet(it,vis){                                          // 정점 범�
   const pos=it.mesh.geometry.attributes.position, a=pos.array;
   if(!vis){ it.saved=a.slice(it.v0*3,it.v1*3); const x=a[it.v0*3], y=a[it.v0*3+1], z=a[it.v0*3+2]; for(let v=it.v0;v<it.v1;v++){ a[v*3]=x; a[v*3+1]=y; a[v*3+2]=z; } }
   else if(it.saved){ a.set(it.saved,it.v0*3); it.saved=null; }
-  { const fo=it.mesh.geometry.attributes.aFo; if(fo){ const b=fo.array; if(!vis){ it.savedFo=b.slice(it.v0*2,it.v1*2); for(let v=it.v0;v<it.v1;v++) b[v*2]=0; } else if(it.savedFo){ b.set(it.savedFo,it.v0*2); it.savedFo=null; } fo.needsUpdate=true; } }   // 유석 겉칠(31-cave10flow.js) — 접어 숨긴 조각이 부풀어 보이지 않게
+  /* 유석 겉칠(31-cave10flow.js) — 접어 숨긴 조각이 부풀어 보이지 않게 */
+  { const fo=it.mesh.geometry.attributes.aFo; if(fo){ const b=fo.array; if(!vis){ it.savedFo=b.slice(it.v0*2,it.v1*2); for(let v=it.v0;v<it.v1;v++) b[v*2]=0; } else if(it.savedFo){ b.set(it.savedFo,it.v0*2); it.savedFo=null; } fo.needsUpdate=true; } }
   pos.needsUpdate=true; it.vis=vis;
   const k=CV10.picks.indexOf(it.pick); if(vis){ if(k<0) CV10.picks.push(it.pick); } else if(k>=0) CV10.picks.splice(k,1);
 }

@@ -15,14 +15,22 @@
 const CVFS={ on:true, budget:1.0, maxTri:30000, k:3, cell:8, q:[], cur:null, tEnd:0, hooked:false, mat:null, geo:null, dbg:false,
   /* 꼴 상수(사진 판정 뒤 손질하기 쉽게 여기 모은다 · 길이 m) */
   SH:{
-    jSp:1.9, bSp:5.0, bK:0.35,                       // 절리 칸(휨 전 1.9 m → 1.2~4.3 m) · 켜 스밈 칸(직각 방위) · 켜 스밈 몫
-    tier:[0.12,0.40,0.80], cap:[[2,10],[15,40],[40,80]],   // (A) 마른 층도 조금은(흙 적은 굴 — 흰 유석이 드물게)   // 굴 층(마름 · 보통 · 화려 — 셰이더 wsh 와 같은 갈래)마다 젖음 몫 · 흐름 수 상한
-    fhLo:0.8, fhHi:7.5, nyLo:-0.35, dIn:10.6, sep:0.8,    // 스밈 걸러냄 — 바닥 위 높이 · 처마 밑 아님 · 입구에서 10.6 m(aSky<0.12) · 서로 떨어짐
-    step:0.1, L:[2.5,8], drip:-0.35, flNy:0.7, flL:[0.6,2.0], flSl:0.03, ent:6, dam:2.5,   // 따라가기
-    w0:[0.12,0.25], w1:[0.4,1.2], wB:[0.4,0.8], fan:[1.1,1.5],   // 너비 — 목 · 아래 · 켜 스밈의 목 · 바닥 부채 배율
-    T:[0.03,0.12], Tfl:0.03, tng:[0.25,0.35], tngL:0.8,  // 두께 — 벽 막 · 바닥 · 처마 혀(얼어붙은 폭포) · 혀 길이
-    lobe:0.5, lobeC:0.35, terA:0.30, terSp:[0.3,0.6],    // 볼록 덩이(+50%) · 덩이 칸 · 비탈 테라스 세기 · 간격
-    ext:[0.10,0.45], tap:[0.15,0.30],                    // 아래 끝 둥근 혀 길이(끝 너비 비) · 바닥 판 가장자리가 녹아드는 너비(m)                                      // 아래 끝 둥근 혀가 나가는 길이(끝 너비 비)
+    /* 절리 칸(휨 전 1.9 m → 1.2~4.3 m) · 켜 스밈 칸(직각 방위) · 켜 스밈 몫 */
+    jSp:1.9, bSp:5.0, bK:0.35,
+    /* (A) 마른 층도 조금은(흙 적은 굴 — 흰 유석이 드물게)   // 굴 층(마름 · 보통 · 화려 — 셰이더 wsh 와 같은 갈래)마다 젖음 몫 · 흐름 수 상한 */
+    tier:[0.12,0.40,0.80], cap:[[2,10],[15,40],[40,80]],
+    /* 스밈 걸러냄 — 바닥 위 높이 · 처마 밑 아님 · 입구에서 10.6 m(aSky<0.12) · 서로 떨어짐 */
+    fhLo:0.8, fhHi:7.5, nyLo:-0.35, dIn:10.6, sep:0.8,
+    /* 따라가기 */
+    step:0.1, L:[2.5,8], drip:-0.35, flNy:0.7, flL:[0.6,2.0], flSl:0.03, ent:6, dam:2.5,
+    /* 너비 — 목 · 아래 · 켜 스밈의 목 · 바닥 부채 배율 */
+    w0:[0.12,0.25], w1:[0.4,1.2], wB:[0.4,0.8], fan:[1.1,1.5],
+    /* 두께 — 벽 막 · 바닥 · 처마 혀(얼어붙은 폭포) · 혀 길이 */
+    T:[0.03,0.12], Tfl:0.03, tng:[0.25,0.35], tngL:0.8,
+    /* 볼록 덩이(+50%) · 덩이 칸 · 비탈 테라스 세기 · 간격 */
+    lobe:0.5, lobeC:0.35, terA:0.30, terSp:[0.3,0.6],
+    /* 아래 끝 둥근 혀 길이(끝 너비 비) · 바닥 판 가장자리가 녹아드는 너비(m)                                      // 아래 끝 둥근 혀가 나가는 길이(끝 너비 비) */
+    ext:[0.10,0.45], tap:[0.15,0.30],
     capW:0.35, eye:[1.0,2.2], capEye:0.10, capFl:0.04, curv:0.45, hIn:0.005, bury:-0.015, buryW:0.04, ring:0.35 },
   /* 빛 상수(#define 으로 박는다 — 바꾸면 재질을 다시 짜야 먹는다 · 열쇠에 든다). 바탕은 선형 · 휘도는 껍데기가 칠하던 유석(fcol ≈ 0.80)에 맞춤 */
   OPT:{
@@ -31,20 +39,29 @@ const CVFS={ on:true, budget:1.0, maxTri:30000, k:3, cell:8, q:[], cur:null, tEn
        내려가는데 덮개는 그 짐이 없다. 잰 값(굴 9 · 벽 2.5 m · 횃불): 바탕 (0.58,0.54,0.47) 에서 덮개 화소 평균 (219,117,44) ↔ 같은 자리 껍데기 (189,128,56) — 덮개가 더 밝고 더 붉었다 */
     /* (3차) 그려진 빛깔로 맞췄다 — 목표: 벽 2.5 m 덮개 화소 평균 선형 비 G/R 0.62~0.75 · B/R 0.38~0.50(사진 p1 1 : 0.70 : 0.46).
        잰 값(굴 9 · 횃불): (0.50,0.50,0.46) → 0.58 · 0.25 / (0.40,0.48,0.66) → 0.64 · 0.36 / 아래 값 → 0.66 · 0.42. 횃불이 (1, 0.56, 0.25)라 바탕은 차가워야 한다 */
-    alb:[0.36,0.46,0.74],         // 얇은 데
-    albT:[0.40,0.45,0.60],        // 두꺼운 데(조금 덜 차갑게 — 그려지면 더 따뜻하다)
+    /* 얇은 데 */
+    alb:[0.36,0.46,0.74],
+    /* 두꺼운 데(조금 덜 차갑게 — 그려지면 더 따뜻하다) */
+    albT:[0.40,0.45,0.60],
     /* (A) 굴마다 빛깔(겉흙 몫 → 정점 속성 aFk — 0 크림 · 1 황갈 · 2 꿀 · 3 적갈 · 사이는 섞음). 1 은 위 alb 그대로 · 두꺼운 데는 alb → albT 비를 곱한다.
        새 프로그램 없이(정의는 늘 같다 — 값은 정점마다). 비율 · 양은 실측 근거 없음(원리만) — 화소 비는 그려서 맞췄다 */
-    amb:[0.80,0.56,0.21],          // 호박 띠 곱(사진 p4 — 흰 · 크림 바탕 대비 휘도 ~0.8 · G/R −0.13 · B/R −0.4)
+    /* 호박 띠 곱(사진 p4 — 흰 · 크림 바탕 대비 휘도 ~0.8 · G/R −0.13 · B/R −0.4) */
+    amb:[0.80,0.56,0.21],
     pal:[[0.28,0.50,1.10],[0.36,0.46,0.74],[0.337,0.37,0.49],[0.36,0.29,0.35]],
     /* (B) 장식 겉칠(31-cave10deco.js 가 읽는다) — 정점 빛 남길 몫 · 화소 횃불 세기 · 갈래마다 빛깔 배율(크림 · 황갈 · 꿀 — 같은 굴 덮개와 그려진 화소 비를 맞춤: 겉칠은 젖음 · 두께 · 가림이 없어 그대로면 밝고 옅었다) */
     coat:{amb:0.15,k:1.0,s:[[0.90,0.83,0.80],[0.67,0.62,0.56],[0.56,0.50,0.47]]},
-    thick:[0.05,0.25],            // 크림 → 꿀로 넘어가는 두께
-    sigA:[2.0,6.0,14.0],          // 흡수(1/m) — 투과 빛깔이 두께대로 짙어진다(Beer–Lambert)
-    mfp:0.008,                    // 산란 거리(m) — 투과 감쇠
-    wrap:[0.40,0.26,0.19],        // 감싸기(빛깔마다 — Jensen 2001 대리석 확산 길이 R 8.5 · G 5.6 · B 4.0 mm 에 비례)
-    soft:0.08,                    // 난반사에서 잔 결을 지우는 몫(산란 거리보다 잔 결)
-    tcol:[1.0,0.55,0.12], tDelta:0.35, tPow:3.0, tK:1.6, edge:0.10,   // 투과 빛깔(사진 p5 · p6) · 굽힘 · 모임 · 세기 · 자유 가장자리 폭(m)
+    /* 크림 → 꿀로 넘어가는 두께 */
+    thick:[0.05,0.25],
+    /* 흡수(1/m) — 투과 빛깔이 두께대로 짙어진다(Beer–Lambert) */
+    sigA:[2.0,6.0,14.0],
+    /* 산란 거리(m) — 투과 감쇠 */
+    mfp:0.008,
+    /* 감싸기(빛깔마다 — Jensen 2001 대리석 확산 길이 R 8.5 · G 5.6 · B 4.0 mm 에 비례) */
+    wrap:[0.40,0.26,0.19],
+    /* 난반사에서 잔 결을 지우는 몫(산란 거리보다 잔 결) */
+    soft:0.08,
+    /* 투과 빛깔(사진 p5 · p6) · 굽힘 · 모임 · 세기 · 자유 가장자리 폭(m) */
+    tcol:[1.0,0.55,0.12], tDelta:0.35, tPow:3.0, tK:1.6, edge:0.10,
     rDry:0.85, rWet:0.20, f0Dry:0.045, f0Wet:0.02, wetD:0.58, wetSat:0.25 } };
 const cvfsT=()=>performance.now()>CVFS.tEnd;
 const cvfsSS=(a,b,x)=>{ const t=Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*(3-2*t); };
@@ -54,7 +71,8 @@ const cvfsOn=()=>CVFS.on&&typeof cmOK==='function'&&cmOK();
 const cvfsCK=(ix,iy,iz)=>((ix+32768)*65536+(iy+32768))*65536+(iz+32768);
 /* 칸 → 목록(사슬) — 칸마다 배열을 만들면 굴 하나에 수십만 개의 작은 배열이 생겨 GC 가 조각 시간을 튀게 했고(4~9.5 ms),
    Map 으로 머리를 두면 커질 때 다시 해시하는 한 번이 수십 ms 였다(마른 굴 ctx 72 ms) → 미리 크게 잡은 열린 주소 해시(형 배열) + 형 배열 사슬 */
-function cvfsGrid(cells,ents){ let cap=4096; while(cap<cells*2) cap*=2; const keys=new Float64Array(cap);   // 빈 칸은 0(열쇠는 늘 > 0 — 채우기 없이 새 형 배열 그대로)
+/* 빈 칸은 0(열쇠는 늘 > 0 — 채우기 없이 새 형 배열 그대로) */
+function cvfsGrid(cells,ents){ let cap=4096; while(cap<cells*2) cap*=2; const keys=new Float64Array(cap);
   return {cap,keys,head:new Int32Array(cap),cnt:0,nx:new Int32Array(Math.max(1024,ents)),val:new Int32Array(Math.max(1024,ents)),n:0}; }
 const cvfsGSlot=(G,k)=>{ const m=G.cap-1, K=G.keys; let i=(Math.imul(k>>>0,0x9e3779b1)^Math.imul(Math.floor(k/4294967296)|0,0x85ebca77))&m;
   while(K[i]!==0&&K[i]!==k) i=(i+1)&m; return i; };
@@ -68,7 +86,8 @@ const cvfsGrow=(a,n)=>{ if(n<=a.length) return a; let c=a.length*2; while(c<n) c
 const cvfsGHead=(G,k)=>{ const i=cvfsGSlot(G,k); return G.keys[i]===k?G.head[i]:-1; };
 function cvfsGAdd(G,k,v){
   if(G.n>=G.val.length){ const c=G.val.length*2, a=new Int32Array(c), b=new Int32Array(c); a.set(G.nx); b.set(G.val); G.nx=a; G.val=b; }
-  if(G.cnt*10>=G.cap*7){ const ok=G.keys, oh=G.head, oc=G.cap; G.cap*=2; G.keys=new Float64Array(G.cap); G.head=new Int32Array(G.cap);   // 드물게 — 어림이 모자랄 때만
+  /* 드물게 — 어림이 모자랄 때만 */
+  if(G.cnt*10>=G.cap*7){ const ok=G.keys, oh=G.head, oc=G.cap; G.cap*=2; G.keys=new Float64Array(G.cap); G.head=new Int32Array(G.cap);
     for(let q=0;q<oc;q++) if(ok[q]!==0){ const s2=cvfsGSlot(G,ok[q]); G.keys[s2]=ok[q]; G.head[s2]=oh[q]; } }
   const i=cvfsGSlot(G,k); if(G.keys[i]===0){ G.keys[i]=k; G.head[i]=-1; G.cnt++; }
   G.nx[G.n]=G.head[i]; G.val[G.n]=v; G.head[i]=G.n++; }
@@ -149,7 +168,8 @@ function cvfsTriPt(ax,ay,az,bx,by,bz,cx,cy,cz,px,py,pz){
 /* ── 스밈 — 절리 × 켜 경계 ────────────────────────────────────────────────────────────────────────────────── */
 /* (A) 굴 위 겉흙 몫 0~2 — 굴 상자 3×3 점과 입구의 섬 격자 바이옴(시드에서 나오니 결정론 · 옛 저장도 같다).
    유석의 양 · 빛깔은 위 흙 · 식생(부식산 · 풀빅산 · 흙 CO2)이 가른다는 원리만 쓴다 — 바이옴마다의 양 · 빛깔 비율은 실측 근거 없음 */
-const CVFS_SOIL=(()=>{ const t=[]; t[B.BROADLEAF]=2; t[B.CONIFER]=2; t[B.BAMBOO]=2; t[B.MARSH]=2; t[B.MEADOW]=1; t[B.SCRUB]=1; t[B.RIVER]=1; return t; })();   // 그 밖(해변 · 사구 · 맨바위 · 너덜 · 지열 · 바다) 0
+/* 그 밖(해변 · 사구 · 맨바위 · 너덜 · 지열 · 바다) 0 */
+const CVFS_SOIL=(()=>{ const t=[]; t[B.BROADLEAF]=2; t[B.CONIFER]=2; t[B.BAMBOO]=2; t[B.MARSH]=2; t[B.MEADOW]=1; t[B.SCRUB]=1; t[B.RIVER]=1; return t; })();
 function cvfsSoil(c){
   const b=c.box, pts=[[c.mouths[0].x,c.mouths[0].z]]; for(let j=0;j<3;j++) for(let i=0;i<3;i++) pts.push([b.x0+(b.x1-b.x0)*(i+0.5)/3,b.z0+(b.z1-b.z0)*(j+0.5)/3]);
   let s=0; for(const [x,z] of pts){ const gx=clamp(Math.round(x/CELL+N/2),0,N-1), gz=clamp(Math.round(z/CELL+N/2),0,N-1); s+=CVFS_SOIL[F.biome[IDX(gx,gz)]]||0; }
@@ -186,7 +206,8 @@ function* cvfsSeeps(X){
           const x=P[a]*b0+P[b]*b1+P[c]*b2, y=P[a+1]*b0+P[b+1]*b1+P[c+1]*b2, z=P[a+2]*b0+P[b+2]*b1+P[c+2]*b2;
           const N=X.N; let nx=N[a]*b0+N[b]*b1+N[c]*b2, ny=N[a+1]*b0+N[b+1]*b1+N[c+1]*b2, nz=N[a+2]*b0+N[b+2]*b1+N[c+2]*b2; const nl=(Math.hypot(nx,ny,nz)||1)*X.sign; nx/=nl; ny/=nl; nz/=nl;
           if(ny<=SH.nyLo) continue;
-          if(cv10V(rec,x,y,z)>0.3) continue;                                         // 땅 겉 면
+          /* 땅 겉 면 */
+          if(cv10V(rec,x,y,z)>0.3) continue;
           const hl=Math.hypot(nx,nz)||1, s=cv10Samp(rec,x+nx/hl*0.5,z+nz/hl*0.5); if(s.n<=0) continue;
           const fh=y-s.f; if(fh<SH.fhLo||fh>SH.fhHi||s.d<SH.dIn) continue;
           const vq=Math.floor((f===0?(-x*S.dz+z*S.dx):(x*S.dx+z*S.dz))/4), ki=kk*131+f, kj=j*977+vq;
@@ -208,7 +229,8 @@ function* cvfsTrace(X,sp){
   const pts=[{x:o.x,y:o.y,z:o.z,nx:o.nx,ny:o.ny,nz:o.nz,s:0,fl:0}]; let s=0, fl=0, end='len', x=o.x, y=o.y, z=o.z, nx=o.nx, ny=o.ny, nz=o.nz;
   for(let it=0;it<240;it++){ if((it&7)===7&&cvfsT()) yield;
     let dx,dy,dz;
-    if(ny>SH.flNy){                                                          // 바닥 — 격자 F 의 내리막
+    /* 바닥 — 격자 F 의 내리막 */
+    if(ny>SH.flNy){
       const e=0.25, f1=cv10Samp(rec,x+e,z).f, f2=cv10Samp(rec,x-e,z).f, f3=cv10Samp(rec,x,z+e).f, f4=cv10Samp(rec,x,z-e).f, gx=(f1-f2)/(2*e), gz=(f3-f4)/(2*e), sl=Math.hypot(gx,gz);
       if(sl<SH.flSl){ end='pool'; break; }
       dx=-gx/sl; dz=-gz/sl; dy=-sl; const dn=dx*nx+dy*ny+dz*nz; dx-=nx*dn; dy-=ny*dn; dz-=nz*dn; }
@@ -227,7 +249,8 @@ function* cvfsTrace(X,sp){
     if(s>=L&&fl<=0){ end='len'; break; }
   }
   if(s<0.3) return null;
-  { const d=[]; for(let i=0;i<pts.length;i++) if(i%3===0||i===pts.length-1) d.push(pts[i]); pts.length=0; pts.push(...d); }   // 두께 장은 0.3 m 마디로(점–마디 질의를 덜기)
+  /* 두께 장은 0.3 m 마디로(점–마디 질의를 덜기) */
+  { const d=[]; for(let i=0;i<pts.length;i++) if(i%3===0||i===pts.length-1) d.push(pts[i]); pts.length=0; pts.push(...d); }
   /* 너비 w(s) · 두께 T(s) — 목에서 아래로 넓어진다 · 바닥에선 부채 · 처마에서 떨어지면 끝 tngL 이 두꺼운 혀 */
   const bed=sp.f===1, w0=bed?SH.wB[0]+(SH.wB[1]-SH.wB[0])*r1:SH.w0[0]+(SH.w0[1]-SH.w0[0])*r1, w1=Math.max(w0*1.2,SH.w1[0]+(SH.w1[1]-SH.w1[0])*r2), Lw=0.6*s;
   const T0=SH.T[0]+(SH.T[1]-SH.T[0])*r3, fan=SH.fan[0]+(SH.fan[1]-SH.fan[0])*r4, Tt=SH.tng[0]+(SH.tng[1]-SH.tng[0])*r5;
@@ -237,7 +260,8 @@ function* cvfsTrace(X,sp){
     let T=T0*(0.45+0.55*cvfsSS(0,0.8,p.s)); if(p.fl) T=Math.min(T,SH.Tfl);
     if(end==='drip') T=T+(Tt-T)*cvfsSS(s-SH.tngL,s,p.s);
     p.T=T; }
-  const fk=Math.max(0,X.S.k+0.35*(r7-0.5)+(X.S.k>1.5&&r8<0.25?0.8:0));   // 흐름마다 빛깔이 조금씩 · 흙 많은 굴은 흐름 넷에 하나가 적갈 띠
+  /* 흐름마다 빛깔이 조금씩 · 흙 많은 굴은 흐름 넷에 하나가 적갈 띠 */
+  const fk=Math.max(0,X.S.k+0.35*(r7-0.5)+(X.S.k>1.5&&r8<0.25?0.8:0));
   return {pts,s,end,key:sp.key,pri:sp.pri,f:sp.f,fk,wet:0.4+0.6*r6,tap:SH.tap[0]+(SH.tap[1]-SH.tap[0])*r2,ext:end==='drip'?0.12:SH.ext[0]+(SH.ext[1]-SH.ext[0])*r5,sd:(Math.imul(sp.key|0,0x9e3779b1)^X.S.sd)|0};
 }
 
@@ -270,17 +294,21 @@ function cvfsH(X,x,y,z,nx,ny,nz,fh,kap,o){
     const ex=B.x-A.x, ey=B.y-A.y, ez=B.z-A.z, ll=ex*ex+ey*ey+ez*ez; let t=ll>1e-12?((x-A.x)*ex+(y-A.y)*ey+(z-A.z)*ez)/ll:0; t=t<0?0:t>1?1:t;
     const qx=x-A.x-ex*t, qy=y-A.y-ey*t, qz=z-A.z-ez*t, d2=qx*qx+qy*qy+qz*qz;
     if(sm[fi]!==st){ sm[fi]=st; tch[nt++]=fi; bd[fi]=d2; bi[fi]=i; bt[fi]=t; } else if(d2<bd[fi]){ bd[fi]=d2; bi[fi]=i; bt[fi]=t; } }
-  let s4=0, ss=0, sw=0, sk=0, em=0, out=9, lob=-1, sdl=0, wm=0, ns=0, nd=0, nw=0;   // (무늬) 흐름 좌표 — 가로 d(t4 무게) · 가장자리가 가장 먼 흐름의 반너비 · 막 밖은 가장 가까운 흐름의 s · d · w
+  /* (무늬) 흐름 좌표 — 가로 d(t4 무게) · 가장자리가 가장 먼 흐름의 반너비 · 막 밖은 가장 가까운 흐름의 s · d · w */
+  let s4=0, ss=0, sw=0, sk=0, em=0, out=9, lob=-1, sdl=0, wm=0, ns=0, nd=0, nw=0;
   for(let k=0;k<nt;k++){ const fi=tch[k], Fl=F[fi], p=Fl.pts, i=bi[fi], t=bt[fi], A=p[i], B=p[i+1];
     const ex=B.x-A.x, ey=B.y-A.y, ez=B.z-A.z, ll=Math.sqrt(ex*ex+ey*ey+ez*ez)||1e-6, tx=ex/ll, ty=ey/ll, tz=ez/ll;
     const cx=A.x+ex*t, cy=A.y+ey*t, cz=A.z+ez*t, qx=x-cx, qy=y-cy, qz=z-cz, d=Math.sqrt(bd[fi]);
     const pnx=A.nx+(B.nx-A.nx)*t, pny=A.ny+(B.ny-A.ny)*t, pnz=A.nz+(B.nz-A.nz)*t;
-    if(nx*pnx+ny*pny+nz*pnz<-0.2) continue;                                      // 마주 보는 벽 · 반대쪽 면은 안 덮는다
+    /* 마주 보는 벽 · 반대쪽 면은 안 덮는다 */
+    if(nx*pnx+ny*pny+nz*pnz<-0.2) continue;
     const w=A.w+(B.w-A.w)*t, T=A.T+(B.T-A.T)*t, s=A.s+(B.s-A.s)*t, al=qx*tx+qy*ty+qz*tz, fk=A.fl+(B.fl-A.fl)*t;
-    const tpr=Math.min(0.9,Fl.tap/Math.max(w,1e-3));                            // 바닥 — 가장자리 tap m 에 걸쳐 녹아든다(cvfsProf)
+    /* 바닥 — 가장자리 tap m 에 걸쳐 녹아든다(cvfsProf) */
+    const tpr=Math.min(0.9,Fl.tap/Math.max(w,1e-3));
     const last=i===p.length-2&&t>=1, first=i===0&&t<=0;
     let tk=0, e=0, o2=9;
-    const sx=pny*tz-pnz*ty, sy=pnz*tx-pnx*tz, sz=pnx*ty-pny*tx, ld=(qx*sx+qy*sy+qz*sz)/(Math.sqrt(sx*sx+sy*sy+sz*sz)||1);   // 옆 방향(법선 × 흐름) · 그 쪽 거리(부호 있음)
+    /* 옆 방향(법선 × 흐름) · 그 쪽 거리(부호 있음) */
+    const sx=pny*tz-pnz*ty, sy=pnz*tx-pnx*tz, sz=pnx*ty-pny*tx, ld=(qx*sx+qy*sy+qz*sz)/(Math.sqrt(sx*sx+sy*sy+sz*sz)||1);
     if(first){ const r=d/Math.max(w,1e-3); if(r<1){ tk=T*cvfsProf(r,fk,tpr); e=w-d; } else o2=d-w; }
     else{ const bey=last?Math.max(0,al):0, lat=Math.sqrt(Math.max(0,d*d-bey*bey));
       const ls=(qx*sx+qy*sy+qz*sz)>=0?1:-1, ln=lat/Math.max(w,1e-3);
@@ -291,14 +319,19 @@ function cvfsH(X,x,y,z,nx,ny,nz,fh,kap,o){
     else if(o2<out){ out=o2; ns=s; nd=ld; nw=w; } }
   if(s4>0){
     let h=Math.pow(s4,0.25);
-    h*=1-SH.lobe*0.4+SH.lobe*1.4*cvfsVN(x/SH.lobeC,y/SH.lobeC,z/SH.lobeC,X.S.sd^0x10be);   // 볼록 덩이(평균 ≈ +30% · 0.8~1.5 배)
-    const sl=cvfsSS(0.25,0.40,ny)*(1-cvfsSS(0.70,0.85,ny));                                     // 비탈 테라스 — 둥근 턱
+    /* 볼록 덩이(평균 ≈ +30% · 0.8~1.5 배) */
+    h*=1-SH.lobe*0.4+SH.lobe*1.4*cvfsVN(x/SH.lobeC,y/SH.lobeC,z/SH.lobeC,X.S.sd^0x10be);
+    /* 비탈 테라스 — 둥근 턱 */
+    const sl=cvfsSS(0.25,0.40,ny)*(1-cvfsSS(0.70,0.85,ny));
     if(sl>0){ const sp=SH.terSp[0]+(SH.terSp[1]-SH.terSp[0])*cvfsVN(x/3,0.5,z/3,X.S.sd^0x7e7), u=y/sp+0.8*cvfsVN(x/2,y/2,z/2,X.S.sd^0x7e9), f=u-Math.floor(u);
-      h*=1+SH.terA*sl*(cvfsSS(0,0.35,f)*(1-cvfsSS(0.35,1,f))-0.4); }   // 턱이 솟는 몫을 넓게(꺾임을 덜게)
-    const eye=cvfsSS(SH.eye[0]-0.6,SH.eye[0],fh)*(1-cvfsSS(SH.eye[1],SH.eye[1]+0.6,fh)),   // 상한이 바뀌는 띠를 0.6 m 로(0.2 m 였을 때 눈높이 위 2.2~2.4 m 에 막이 꺾인 가는 가로 줄이 섰다)
+      /* 턱이 솟는 몫을 넓게(꺾임을 덜게) */
+      h*=1+SH.terA*sl*(cvfsSS(0,0.35,f)*(1-cvfsSS(0.35,1,f))-0.4); }
+    /* 상한이 바뀌는 띠를 0.6 m 로(0.2 m 였을 때 눈높이 위 2.2~2.4 m 에 막이 꺾인 가는 가로 줄이 섰다) */
+    const eye=cvfsSS(SH.eye[0]-0.6,SH.eye[0],fh)*(1-cvfsSS(SH.eye[1],SH.eye[1]+0.6,fh)),
       flo=Math.max(cvfsSS(0.45,0.65,ny),1-cvfsSS(0.15,0.35,fh));
     let cap=SH.capW+(SH.capEye-SH.capW)*eye; cap=cap+(SH.capFl-cap)*flo; if(kap>1e-6) cap=Math.min(cap,SH.curv/kap);
-    o.h=Math.max(cv10Smin(h,cap,0.04),SH.hIn); o.e=em; o.s=ss/s4; o.k=sk/s4; o.w=Math.max(sw/s4,0.85*flo); o.out=0; o.in=true; o.fs=o.s; o.fd=sdl/s4; o.fw=wm; }   // 상한은 부드러운 최소로(꺾임 없이 붙는다)
+    /* 상한은 부드러운 최소로(꺾임 없이 붙는다) */
+    o.h=Math.max(cv10Smin(h,cap,0.04),SH.hIn); o.e=em; o.s=ss/s4; o.k=sk/s4; o.w=Math.max(sw/s4,0.85*flo); o.out=0; o.in=true; o.fs=o.s; o.fd=sdl/s4; o.fw=wm; }
   else{ o.out=out; o.h=SH.bury*cvfsSS(0,SH.buryW,out); o.fs=ns; o.fd=nd; o.fw=nw; }
   return o;
 }
@@ -324,7 +357,8 @@ function* cvfsTess(X){
     cand.sort((a,b)=>a-b); CVFS.ph='close';
     /* 점 — 열쇠: 꼭짓점 −(v+1) · 변 (작은 번호, 큰 번호, 작은 쪽에서 i) · 세모 안 nv²·8 + t·16 + i·4 + j */
     /* 점 자료는 미리 잡은 형 배열(자라면 두 배) — JS 배열 push 가 GC 로 조각 시간을 튀게 했다 */
-    const est=Math.max(1024,Math.ceil(cand.length*(k+1)*(k+2)/2*1.6)), pk=cvfsTab(est*2); let np=0;   // pk 를 두 배로 — 닫기가 후보보다 넓어져도 다시 해시(한 번에 10 ms 넘게)가 안 나게
+    /* pk 를 두 배로 — 닫기가 후보보다 넓어져도 다시 해시(한 번에 10 ms 넘게)가 안 나게 */
+    const est=Math.max(1024,Math.ceil(cand.length*(k+1)*(k+2)/2*1.6)), pk=cvfsTab(est*2); let np=0;
     let PB=new Float64Array(est*3), PN=new Float64Array(est*3), PA=new Float32Array(est*3), PH=new Float64Array(est), PF=new Float32Array(est*4), PT=new Int32Array(est), PV=new Int32Array(est), PK=new Float32Array(est), PD=new Float32Array(est*3); const o={};
     const evalPt=(key,t,b0,b1,b2,va,vb,vc)=>{ const kk=key<0?2251799813685248-key:key, sl=cvfsTSlot(pk,kk); if(pk.keys[sl]===kk) return pk.val[sl]; const id=np++; pk.keys[sl]=kk; pk.val[sl]=id; pk.cnt++;
       if(np>PH.length){ PB=cvfsGrow(PB,np*3); PN=cvfsGrow(PN,np*3); PA=cvfsGrow(PA,np*3); PH=cvfsGrow(PH,np); PF=cvfsGrow(PF,np*4); PT=cvfsGrow(PT,np); PV=cvfsGrow(PV,np); PK=cvfsGrow(PK,np); PD=cvfsGrow(PD,np*3); }
@@ -340,7 +374,8 @@ function* cvfsTess(X){
       PB[id*3]=x; PB[id*3+1]=y; PB[id*3+2]=z; PN[id*3]=nx; PN[id*3+1]=ny; PN[id*3+2]=nz; PH[id]=h; PF[id*4]=h>0?o.e:0; PF[id*4+1]=h>0?o.s:0; PF[id*4+2]=h>0?o.w:0; PF[id*4+3]=inn?0:o.out; PK[id]=o.k; PD[id*3]=o.fs; PD[id*3+1]=o.fd; PD[id*3+2]=o.fw;
       PA[id*3]=sk[va]*b0+sk[vb]*b1+sk[vc]*b2; PA[id*3+1]=dp[va]*b0+dp[vb]*b1+dp[vc]*b2; PA[id*3+2]=ao?ao[va]*b0+ao[vb]*b1+ao[vc]*b2:1; PT[id]=t; PV[id]=key<0?va:-1;
       return id; };
-    const edPt=(t,a,b,ia)=>{ const lo=a<b?a:b, hi=a<b?b:a, ii=a<b?ia:k-ia; return evalPt((lo*nv+hi)*8+ii,t,(k-ii)/k,ii/k,0,lo,hi,hi); };   // 변 위의 점(작은 번호에서 ii)
+    /* 변 위의 점(작은 번호에서 ii) */
+    const edPt=(t,a,b,ia)=>{ const lo=a<b?a:b, hi=a<b?b:a, ii=a<b?ia:k-ia; return evalPt((lo*nv+hi)*8+ii,t,(k-ii)/k,ii/k,0,lo,hi,hi); };
     /* 세모 t 의 (i,j) 점 — A=I[t*3] 무게 (k−i−j) · B i · C j */
     const ptOf=(t,i,j)=>{ const A=I[t*3], B=I[t*3+1], C=I[t*3+2], m=k-i-j;
       if(i===0&&j===0) return evalPt(-(A+1),t,1,0,0,A,A,A); if(i===k) return evalPt(-(B+1),t,1,0,0,B,B,B); if(j===k) return evalPt(-(C+1),t,1,0,0,C,C,C);
@@ -351,12 +386,14 @@ function* cvfsTess(X){
     while(qi<Q.length){ const t=Q[qi++]; if(inS[t]) continue; inS[t]=1; set.push(t);
       if(cvfsT()) yield;
       for(let j=0;j<=k;j++) for(let i=0;i+j<=k;i++) ptB[j*(k+1)+i]=ptOf(t,i,j);
-      for(let e=0;e<3;e++){ const a=I[t*3+(e===2?1:0)], b=I[t*3+(e===0?1:2)]; let pos=false;   // 변 AB(j 0) · AC(i 0) · BC(i+j k)
+      /* 변 AB(j 0) · AC(i 0) · BC(i+j k) */
+      for(let e=0;e<3;e++){ const a=I[t*3+(e===2?1:0)], b=I[t*3+(e===0?1:2)]; let pos=false;
         for(let q=0;q<=k;q++){ const id=e===0?ptB[q]:(e===1?ptB[q*(k+1)]:ptB[q*(k+1)+(k-q)]); if(PH[id]>0){ pos=true; break; } }
         if(!pos) continue; nb.length=0; cvfsEdgeN(X,a,b,nb); for(const t2 of nb) if(!inS[t2]) Q.push(t2); } }
     set.sort((a,b)=>a-b); CVFS.ph='tris';
     /* 작은 세모 — 세 점이 다 h≤0 이면 버린다 · 감는 차례는 껍데기와 같다(앞면이 빈 데 쪽) */
-    let tri=new Int32Array(Math.max(3072,set.length*k*k*3)), own=new Int32Array(Math.max(1024,set.length*k*k)), nq=0;   // 작은 세모(형 배열)
+    /* 작은 세모(형 배열) */
+    let tri=new Int32Array(Math.max(3072,set.length*k*k*3)), own=new Int32Array(Math.max(1024,set.length*k*k)), nq=0;
     /* 다 덮인 껍데기 세모 — 나눈 점이 모두 h ≥ 1 cm(막이 묻힌 데가 없다). 껍데기는 꼭짓점 aFc 셋이 다 1 인 세모를 안 그리듯 칠하니(CM_FSO) 그 세모는 반드시 다 덮여야 한다 */
     yield;
     const full=new Uint8Array(X.nt);
@@ -383,7 +420,8 @@ function* cvfsMesh(X){
     const ux=pos[b]-pos[a], uy=pos[b+1]-pos[a+1], uz=pos[b+2]-pos[a+2], vx=pos[c]-pos[a], vy=pos[c+1]-pos[a+1], vz=pos[c+2]-pos[a+2];
     const nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
     nrm[a]+=nx; nrm[a+1]+=ny; nrm[a+2]+=nz; nrm[b]+=nx; nrm[b+1]+=ny; nrm[b+2]+=nz; nrm[c]+=nx; nrm[c+1]+=ny; nrm[c+2]+=nz;
-    const t=X.own[q/3]; if(nx*X.FN[t*3]+ny*X.FN[t*3+1]+nz*X.FN[t*3+2]<0) flip++; }   // 스스로 접힌 세모(오목한 모서리)
+    /* 스스로 접힌 세모(오목한 모서리) */
+    const t=X.own[q/3]; if(nx*X.FN[t*3]+ny*X.FN[t*3+1]+nz*X.FN[t*3+2]<0) flip++; }
   for(let p=0;p<np;p++){ if((p&4095)===0&&p&&cvfsT()) yield; const o=p*3, l=Math.hypot(nrm[o],nrm[o+1],nrm[o+2]); if(l>1e-12){ nrm[o]/=l; nrm[o+1]/=l; nrm[o+2]/=l; } else { nrm[o]=PN[o]; nrm[o+1]=PN[o+1]; nrm[o+2]=PN[o+2]; } }
   yield;
   /* 막 시험 — 열린 모서리(작은 세모 하나만 가진 변) 가운데 한 끝이라도 h>0 · 밑점이 껍데기 세모 평면에서 벗어난 것(f32 자리 − h·보간 법선) · 막 안쪽 두께 최솟값 */
@@ -404,10 +442,13 @@ function* cvfsMesh(X){
   if(fc){ const A=fc.array; A.fill(0); for(let p=0;p<np;p++){ if((p&4095)===0&&p&&cvfsT()) yield; const v=X.PV[p]; if(v<0) continue; let all=1; for(let q=X.deg[v];q<X.deg[v+1];q++) if(!X.full[X.vt[q]]){ all=0; break; }
       let hl=0; if(!(PH[p]>0)){ const bx=X.PB[p*3], by=X.PB[p*3+1], bz=X.PB[p*3+2], R=SH.ring*(0.6+1.1*cvfsVN(bx/0.5,by/0.5,bz/0.5,X.S.sd^0x4a1)), o2=X.ho||(X.ho={});
         hl=1-cvfsSS(0,R,X.PF[p*4+3]);
-        if(X.PF[p*4+3]<1.2){ cvfsH(X,bx,by+0.45,bz,X.PN[p*3],X.PN[p*3+1],X.PN[p*3+2],1.5,0,o2); const st=cvfsSS(0.45,0.70,cvfsVN(bx/0.25,by/3,bz/0.25,X.S.sd^0x4a3));   // 흐름 아래로 번진 혀 — 0.45 m 위가 막 속이거나 가까우면(줄기 몇 가닥)
+        /* 흐름 아래로 번진 혀 — 0.45 m 위가 막 속이거나 가까우면(줄기 몇 가닥) */
+        if(X.PF[p*4+3]<1.2){ cvfsH(X,bx,by+0.45,bz,X.PN[p*3],X.PN[p*3+1],X.PN[p*3+2],1.5,0,o2); const st=cvfsSS(0.45,0.70,cvfsVN(bx/0.25,by/3,bz/0.25,X.S.sd^0x4a3));
           hl=Math.max(hl,(1-cvfsSS(0,R*1.5,o2.in?0:o2.out))*st*0.85); } }
-      A[v]=(PH[p]>0&&all)?1:Math.min(0.98,PH[p]>0?0.98:hl); } X.fcPend=true; }   // aFc 1 은 둘레 세모가 모두 다 덮였을 때만(아니면 0.98 — 젖은 자국은 그대로 · 건너뛰기만 막는다)
-  if(fc){ const A=fc.array; let bad=0, one=0; for(let v=0;v<A.length;v++){ if(A[v]<=0.999) continue; one++; for(let q=X.deg[v];q<X.deg[v+1];q++) if(!X.full[X.vt[q]]){ bad++; break; } } X.test.fcBad=bad; X.test.fcOne=one; }   // 시험 — aFc 1 인데 둘레가 다 덮이지 않은 꼭짓점(0 이어야)
+      /* aFc 1 은 둘레 세모가 모두 다 덮였을 때만(아니면 0.98 — 젖은 자국은 그대로 · 건너뛰기만 막는다) */
+      A[v]=(PH[p]>0&&all)?1:Math.min(0.98,PH[p]>0?0.98:hl); } X.fcPend=true; }
+  /* 시험 — aFc 1 인데 둘레가 다 덮이지 않은 꼭짓점(0 이어야) */
+  if(fc){ const A=fc.array; let bad=0, one=0; for(let v=0;v<A.length;v++){ if(A[v]<=0.999) continue; one++; for(let q=X.deg[v];q<X.deg[v+1];q++) if(!X.full[X.vt[q]]){ bad++; break; } } X.test.fcBad=bad; X.test.fcOne=one; }
   /* 덩이 — 껍데기 세모 무게중심의 8 m 칸 · 열쇠 차례로 */
   const ch=new Map(), cs=CVFS.cell;
   for(let q=0;q<X.own.length;q++){ if((q&4095)===0&&q&&cvfsT()) yield; const t=X.own[q], a=I[t*3]*3, b=I[t*3+1]*3, c=I[t*3+2]*3;
@@ -504,7 +545,7 @@ void fsWall(float u,float y,float kF,float kMe,vec2 gx,vec2 gy,vec4 Zc,vec4 Gl,v
 #ifdef FS_NO_PHL
   float phl=0.0;
 #else
-  const vec2 PS=vec2(1.0/0.5,1.0/0.8); vec2 g2=max(abs(gx),abs(gy))*PS*512.0; float phl=fsLum(textureLod(cmC,vec3(vec2(u,y)*PS,0.0),max(0.0,log2(max(g2.x,g2.y)))).rgb)*2.0-1.0;   // (값) 밉 단계를 직접(textureGrad 보다 싸다)
+  const vec2 PS=vec2(1.0/0.5,1.0/0.8); vec2 g2=max(abs(gx),abs(gy))*PS*512.0; float phl=fsLum(textureLod(cmC,vec3(vec2(u,y)*PS,0.0),max(0.0,log2(max(max(g2.x,g2.y),1e-6)))).rgb)*2.0-1.0;   // (값) 밉 단계를 직접(textureGrad 보다 싸다)
 #endif
   float bv=y/0.15+1.2*Gl.r, bk=floor(bv), bf=bv-bk; bf=bf*bf*(3.0-2.0*bf); float bnd=mix(fsH1(bk,37.0),fsH1(bk+1.0,37.0),bf);   // 성장 띠 — 띠마다 해시 톤(15 cm · 수평에 가깝게 · 낮은 잡음으로 기울고 휜다 · 사인 띠는 고른 물결이 됐다)
   A=vec4(Hfine,Hco,phl,bnd); B=vec4(Gl.a,Zc.a,Gl.b,Zc.b);
@@ -639,7 +680,7 @@ const CVFS_BODY=`#include <color_fragment>
     Ht=Ht*tE+0.003*rimE;
     /* 젖음 — 바탕 어둡게는 막 전체에 조금 · 물막 반짝임(wS)은 바닥 · 휴석 칸 속 · 벽은 사진 결 · 잡음으로 끊긴 작은 점만 */
     float w=clamp(wt*(0.6+0.6*Z.b),0.0,1.0)*(1.0-0.8*chalk);
-    float spot=0.0; if(wal*w>0.001) spot=smoothstep(0.72,0.86,texture(cmZ,p*1.6).a+0.25*phl);   // 벽 젖은 점(작은 점 — 사진 결로만 세면 세로로 늘어난 짙은 줄이 됐다)
+    float spot=0.0; if(wal*w>0.001) spot=smoothstep(0.72,0.86,textureLod(cmZ,p*1.6,0.0).a+0.25*phl);   // 벽 젖은 점(작은 점 — 사진 결로만 세면 세로로 늘어난 짙은 줄이 됐다)
     float wS=clamp(max(max(flo*w,gK*innV),max(rimF,wal*w*spot*0.8)),0.0,1.0);
     float wD=clamp(0.45*w+0.55*wS,0.0,1.0);
     c*=mix(1.0,FS_WETD,wD); { float l=fsLum(c); c=max(vec3(0.0),vec3(l)+(c-vec3(l))*(1.0+FS_WETSAT*wD)); }
@@ -687,7 +728,8 @@ const cvfsV3=a=>'vec3('+a.map(v=>(+v).toFixed(4)).join(',')+')';
 function cv10FlowMat(){
   if(CVFS.mat) return CVFS.mat;
   cmPhotos();
-  const O=CVFS.OPT, m=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,depthWrite:true});   // 얇은 가장자리가 비치게(diffuseColor.a)
+  /* 얇은 가장자리가 비치게(diffuseColor.a) */
+  const O=CVFS.OPT, m=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,depthWrite:true});
   const gl=(typeof CV10_GLOW!=='undefined'&&(CV10_GLOW.karst||CV10_GLOW.shelter))||[0,0,0,0];
   const U={cmC:CMAT.tex, cmZ:cmNoise3(), cmT:CMAT.torch, cmTP:CMAT.tpos, cmTPv:CMAT.tpv, cmEye:CMAT.eye, cmTC:CMAT.tcol, uCv10Glow:{value:new THREE.Vector4(gl[0],gl[1],gl[2],gl[3])}};
   const f=v=>'('+(+v).toFixed(4)+')';
@@ -706,7 +748,8 @@ function cv10FlowMat(){
     sh.fragmentShader=D+CVFS_FRAG+sh.fragmentShader.replace('#include <color_fragment>',CVFS_BODY);
   };
   const hk=JSON.stringify(O); let hh=0; for(let i=0;i<hk.length;i++) hh=(Math.imul(hh,31)+hk.charCodeAt(i))|0;
-  const dk=CVFS.dbg||''; m.customProgramCacheKey=()=>'cv10fs-'+(hh>>>0).toString(36)+dk;   // CVFS.dbg — 시험용 정의(값을 갈래마다 잴 때 · 예 '#define FS_NO_WALL\n')
+  /* CVFS.dbg — 시험용 정의(값을 갈래마다 잴 때 · 예 '#define FS_NO_WALL\n') */
+  const dk=CVFS.dbg||''; m.customProgramCacheKey=()=>'cv10fs-'+(hh>>>0).toString(36)+dk;
   envPatch(m);
   return CVFS.mat=m;
 }
@@ -738,10 +781,12 @@ function* cvfsCoat(X,rec){
   const drips=X.fl.filter(F=>F.end==='drip').map(F=>{ const e=F.pts[F.pts.length-1]; return {x:e.x,y:e.y,z:e.z,w:e.w,fk:F.fk}; }), o={}, out=[];
   for(const m of D.meshes){ if(m.material!==CVD.mats.rock) continue; yield;
     const g=m.geometry, P=g.attributes.position.array, n=P.length/3, A=new Float32Array(n*2); let any=0;
-    for(let v=0;v<n;v++){ if((v&127)===0&&cvfsT()) yield; cvfsCoatAt(X,P[v*3],P[v*3+1],P[v*3+2],drips,o); if(o.c>0.002){ A[v*2]=o.c; A[v*2+1]=o.k+1; any=1; } else A[v*2+1]=X.S.k+1; }   // y = 굴 유석 빛깔 갈래 + 1(겉칠 없는 종유석 · 석순도 몸통 빛깔을 읽는다 · 0 은 모름)
+    /* y = 굴 유석 빛깔 갈래 + 1(겉칠 없는 종유석 · 석순도 몸통 빛깔을 읽는다 · 0 은 모름) */
+    for(let v=0;v<n;v++){ if((v&127)===0&&cvfsT()) yield; cvfsCoatAt(X,P[v*3],P[v*3+1],P[v*3+2],drips,o); if(o.c>0.002){ A[v*2]=o.c; A[v*2+1]=o.k+1; any=1; } else A[v*2+1]=X.S.k+1; }
     any=any||(g.attributes.aSp&&g.attributes.aSp.count>0)?1:0;
     if(!any) continue;
-    for(const it of D.items) if(it.mesh===m&&it.vis===false){ it.savedFo=A.slice(it.v0*2,it.v1*2); for(let v=it.v0;v<it.v1;v++) A[v*2]=0; }   // 이미 딴(접어 숨긴) 조각은 0 — 되살릴 때 cvdSet 이 돌려놓는다
+    /* 이미 딴(접어 숨긴) 조각은 0 — 되살릴 때 cvdSet 이 돌려놓는다 */
+    for(const it of D.items) if(it.mesh===m&&it.vis===false){ it.savedFo=A.slice(it.v0*2,it.v1*2); for(let v=it.v0;v<it.v1;v++) A[v*2]=0; }
     g.setAttribute('aFo',new THREE.BufferAttribute(A,2)); out.push({g,keep:null}); }
   return out;
 }
@@ -749,7 +794,8 @@ function cvfsCoatShow(rec,on){ const fs=rec.fs; if(!fs||!fs.coat) return;
   for(const c of fs.coat){ const at=c.g.attributes.aFo; if(!at) continue; if(!on){ if(!c.keep){ c.keep=at.array.slice(); for(let i=0;i<at.array.length;i+=2) at.array[i]=0; } } else if(c.keep){ at.array.set(c.keep); c.keep=null; } at.needsUpdate=true; } }
 function* cvfsGen(rec){
   /* 기다림 — 장식(휴석 웅덩이 기록)과 가림 굽기(aAo)가 끝날 때까지(읽기만 한다) */
-  while(rec.decoGen||!rec.deco||(CMAT.ao.q.some(J=>J.rec===rec))){ if(!rec.decoGen&&!rec.deco) return; yield 'wait'; }   // 장식이 던져 버려졌으면(cv10DecoDrop — deco null) 덮개도 안 짓는다(끝없이 기다리지 않게)
+  /* 장식이 던져 버려졌으면(cv10DecoDrop — deco null) 덮개도 안 짓는다(끝없이 기다리지 않게) */
+  while(rec.decoGen||!rec.deco||(CMAT.ao.q.some(J=>J.rec===rec))){ if(!rec.decoGen&&!rec.deco) return; yield 'wait'; }
   const T0={ms:0};
   CVFS.ph='ctx'; const X=yield* cvfsCtx(rec); yield;
   CVFS.ph='seep'; const seeps=yield* cvfsSeeps(X); yield; CVFS.ph='trace';
@@ -758,7 +804,8 @@ function* cvfsGen(rec){
   X.flows=flows; X.nUse=flows.length; X.ends=ends;
   X.k=Math.max(2,Math.min(4,Math.round(X.eLen/0.17)));
   const fs=rec.fs={flows:flows.length,seeps:seeps.length,cand:X.nCand,tier:X.S.ti,soil:X.S.soil,kc:X.S.k,ends,tri:0,verts:0,chunks:0,k:X.k,meshes:[],test:null,sign:X.sign,
-    fl:flows.map(F=>{ const p=F.pts, m=p[p.length>>1]; const e=p[p.length-1]; return {x:m.x,y:m.y,z:m.z,nx:m.nx,ny:m.ny,nz:m.nz,w:m.w,s:F.s,end:F.end,x0:p[0].x,y0:p[0].y,z0:p[0].z,xe:e.x,ye:e.y,ze:e.z}; })};   // 시험 · 사진 자리(흐름마다 가운데 마디)
+    /* 시험 · 사진 자리(흐름마다 가운데 마디) */
+    fl:flows.map(F=>{ const p=F.pts, m=p[p.length>>1]; const e=p[p.length-1]; return {x:m.x,y:m.y,z:m.z,nx:m.nx,ny:m.ny,nz:m.nz,w:m.w,s:F.s,end:F.end,x0:p[0].x,y0:p[0].y,z0:p[0].z,xe:e.x,ye:e.y,ze:e.z}; })};
   if(flows.length){
     /* k — 껍데기 세모 변 길이에서(나눈 점 간격 ≈ 0.17 m) · 실제 세모가 상한 maxTri 를 넘으면 나누기가 k 를 낮추고, 그래도 넘으면 우선순위 낮은 흐름부터 뺀다 */
     yield* cvfsTess(X);
@@ -767,9 +814,11 @@ function* cvfsGen(rec){
     for(const gg of X.geos){ const m=new THREE.Mesh(gg,cv10FlowMat());
       m.matrixAutoUpdate=false; m.castShadow=false; m.receiveShadow=true; m.renderOrder=-1; m.userData.cvFs=1; m.userData.lightRole='recv'; m.onBeforeRender=cmTick;
       m.visible=CVFS.on; rec.mesh.add(m); fs.meshes.push(m); fs.chunks++;
-      CVFS.ph='attach'; yield 'frame'; }                                                          // 덩이 하나씩 — 첫 그리기의 버퍼 올리기가 한 프레임에 몰리지 않게
+      /* 덩이 하나씩 — 첫 그리기의 버퍼 올리기가 한 프레임에 몰리지 않게 */
+      CVFS.ph='attach'; yield 'frame'; }
     if(X.fcPend){ const fc=rec.mesh.geometry.attributes.aFc; if(fc) fc.needsUpdate=true; }
-    CVFS.ph='coat'; fs.coat=yield* cvfsCoat(X,rec); fs.coatN=fs.coat.length; if(!CVFS.on) cvfsCoatShow(rec,false);   // 덩이를 다 붙인 뒤에 — 껍데기는 aFc 1 인 데를 안 그리듯 칠하니(CM_FSO) 덮개보다 먼저 올리면 그 틈이 비쳤다
+    /* 덩이를 다 붙인 뒤에 — 껍데기는 aFc 1 인 데를 안 그리듯 칠하니(CM_FSO) 덮개보다 먼저 올리면 그 틈이 비쳤다 */
+    CVFS.ph='coat'; fs.coat=yield* cvfsCoat(X,rec); fs.coatN=fs.coat.length; if(!CVFS.on) cvfsCoatShow(rec,false);
     try{ LIGHT.dirtyAt(rec.c.x,rec.c.z,60); }catch(e){}
   }
   fs.done=true;
@@ -806,7 +855,8 @@ function cvfsFlush(rec,ms){
 function cvfsQueue(rec){
   if(rec.c.kind!=='karst'||!cvfsOn()||!rec.mesh) return;
   cvfsDrop(rec); rec.fsGen=cvfsGen(rec); rec.fsMs=0; rec.fsMax=0; rec.fsN=0; CVFS.q.push(rec);
-  if(!CVFS.hooked&&typeof floraFindLook==='function'){                       // 장식(31-cave10deco.js)이 건 것 바깥에 건다 — 장식이 도는 틱엔 쉰다(합이 틱당 2 ms 를 안 넘게)
+  /* 장식(31-cave10deco.js)이 건 것 바깥에 건다 — 장식이 도는 틱엔 쉰다(합이 틱당 2 ms 를 안 넘게) */
+  if(!CVFS.hooked&&typeof floraFindLook==='function'){
     CVFS.hooked=true; const f0=floraFindLook;
     floraFindLook=function(){ const busy=typeof CVD!=='undefined'&&(CVD.cur||CVD.q.length); f0(); if(!busy&&(CVFS.cur||CVFS.q.length)){ try{ cvfsRun(CVFS.budget); }catch(e){ showErr('굴 유석 덮개',e); } } };
   }
@@ -814,8 +864,10 @@ function cvfsQueue(rec){
 function cvfsDrop(rec){
   rec.fsGen=null; if(CVFS.cur===rec) CVFS.cur=null; { const qi=CVFS.q.indexOf(rec); if(qi>=0) CVFS.q.splice(qi,1); }
   if(rec.mesh){ for(const m of rec.mesh.children.slice()) if(m.userData.cvFs){ rec.mesh.remove(m); m.geometry.dispose(); }
-    const fc=rec.mesh.geometry&&rec.mesh.geometry.attributes.aFc; if(fc&&rec.fs){ fc.array.fill(0); fc.needsUpdate=true; } }   // 덮개를 떼면 껍데기가 다시 그 자리를 칠한다
-  if(rec.fs&&rec.fs.coat) for(const c of rec.fs.coat){ const at=c.g.attributes.aFo; if(at){ at.array.fill(0); at.needsUpdate=true; } }   // 장식이 남으면 겉칠도 걷는다
+    /* 덮개를 떼면 껍데기가 다시 그 자리를 칠한다 */
+    const fc=rec.mesh.geometry&&rec.mesh.geometry.attributes.aFc; if(fc&&rec.fs){ fc.array.fill(0); fc.needsUpdate=true; } }
+  /* 장식이 남으면 겉칠도 걷는다 */
+  if(rec.fs&&rec.fs.coat) for(const c of rec.fs.coat){ const at=c.g.attributes.aFo; if(at){ at.array.fill(0); at.needsUpdate=true; } }
   rec.fs=null;
 }
 /* 시험 — 흐름 수 · 덮개 세모 · 정점 · 덩이 · 짓기 ms(합 · 가장 긴 조각) · 막 시험 · 덮개 자리 · 속성 해시 */
