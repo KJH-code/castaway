@@ -62,6 +62,9 @@ Windows 는 "PC 보호" 창에서 **추가 정보 → 실행**, macOS 는 **우�
 | **docs/CASTAWAY_개발요약.md** | 설계 전반 — 지형 · 제작 트리 · 설비 · 몹 · 저장 |
 | **docs/CASTAWAY_전사_초반부.md** | 초반 개발 대화 원문 |
 | **docs/CASTAWAY_전사_2차.md** | 2차 작업 기록 — 돌창 · 설비 용기화 · 파워레벨 |
+| **docs/HANDOVER.md** | 인수인계 — 정한 규칙 요약 · 점검 결과 · 할 거리와 잰 값 |
+| **docs/ITEMS.md** | 자원과 아이템 표(도구가 표에서 다시 쓴다 — 손으로 고치지 않음) |
+| **docs/graphics-engines.md** | 조사한 그래픽 엔진 · 기법과 잰 값 |
 | presets/models/bear_high.glb | 북극곰 고해상 LOD (39,998 삼각형 · 정점색) |
 | presets/models/stormscale_wyrm.glb | 번개비늘 와이엄, power 60 (62,706 삼각형 · PBR 텍스처) |
 | presets/models/stone_colossus.glb | 용암 골렘, power 100 (250,012 삼각형 · PBR 텍스처) |
