@@ -21,7 +21,7 @@ let MAIN = null; try { MAIN = path.resolve(execSync('git rev-parse --git-common-
 const want = args.find(a => !a.startsWith('--')) || 'meshes/player/Player1.fbx';
 const src = [ROOT, MAIN].filter(Boolean).map(b => path.resolve(b, want)).find(p => fs.existsSync(p));
 if (!src) { console.error('원본이 없다:', want); process.exit(1); }
-const H = 1.80, TRIS = 14000;
+const H = 1.80, TRIS = 14000, TRIS_LO = 2500;   // 가까운 몸 · 먼 몸(AI 플레이어 · 12 m 밖)
 
 /* ── ① ② 세우기 · 줄이기 ── */
 const F0 = readFBX(src);
@@ -45,9 +45,6 @@ const NS = 300000, SP = new Float64Array(NS * 3);
     let u = rnd(), w = rnd(); if (u + w > 1) { u = 1 - u; w = 1 - w; } const a = T[lo * 3] * 3, b = T[lo * 3 + 1] * 3, c = T[lo * 3 + 2] * 3;
     for (let k = 0; k < 3; k++) SP[i * 3 + k] = P[a + k] + u * (P[b + k] - P[a + k]) + w * (P[c + k] - P[a + k]); } }
 const SX = i => SP[i * 3], SY = i => SP[i * 3 + 1], SZ = i => SP[i * 3 + 2];
-const D = decimate(P, F0.I, [['x', TRIS]]).x;
-P = Float64Array.from(D.P); const I = Uint32Array.from(D.I), nv = P.length / 3, nt = I.length / 3;
-const X = i => P[i * 3], Y = i => P[i * 3 + 1], Z = i => P[i * 3 + 2];
 
 /* ── ③ 뼈 자리 ── */
 /* 높이 띠마다 x 칸(1 cm)을 칠해 덩이(3 cm 넘게 비면 끊긴다)를 찾는다 */
@@ -164,74 +161,82 @@ function matOf(p) {
     const r = Math.hypot(p[0], p[2] - joints.neck[2]); return r > neckW * 0.5 * 1.2 ? 1 : 2; }
   return 1;
 }
-/* ⑤ 무게 */
-const CAND = [['hips', 'spine', 'chest', 'neck', 'head', 'upperArmR', 'upperArmL'], ['chest', 'upperArmR', 'foreArmR', 'handR'], ['chest', 'upperArmL', 'foreArmL', 'handL'],
-  ['hips', 'thighR', 'shinR', 'footR'], ['hips', 'thighL', 'shinL', 'footL']];
-const SW = new Uint8Array(nv * 4), SI = new Uint8Array(nv * 4);
-for (let i = 0; i < nv; i++) {
-  const p = [X(i), Y(i), Z(i)], g = part(p);
-  let cand = CAND[g];
-  if (g === 0 && (p[1] < armpitY - 0.04 * H || Math.abs(p[0]) < chestHalf * 0.55)) cand = cand.slice(0, 5);   // 어깨 둘레만 위팔을 따른다
-  const w = cand.map(n => [n, 1 / (segD(p, SEG[n]) ** 4 + 1e-7)]).sort((a, b) => b[1] - a[1]).slice(0, 2);
-  const sum = w[0][1] + w[1][1]; let w0 = Math.round(w[0][1] / sum * 255);
-  SI[i * 4] = BI[w[0][0]]; SI[i * 4 + 1] = BI[w[1][0]]; SW[i * 4] = w0; SW[i * 4 + 1] = 255 - w0;
-}
-/* 세모마다 재질(가운데 점으로) · 상자 투영 축 · 정점 가르기 */
-const fm = new Uint8Array(nt), fa = new Uint8Array(nt), FN = [];
-for (let f = 0; f < nt; f++) {
-  const a = I[f * 3], b = I[f * 3 + 1], c = I[f * 3 + 2];
-  fm[f] = matOf([(X(a) + X(b) + X(c)) / 3, (Y(a) + Y(b) + Y(c)) / 3, (Z(a) + Z(b) + Z(c)) / 3]);
-  const ux = X(b) - X(a), uy = Y(b) - Y(a), uz = Z(b) - Z(a), vx = X(c) - X(a), vy = Y(c) - Y(a), vz = Z(c) - Z(a);
-  const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], L = Math.hypot(...n) || 1; FN.push(n.map(x => x / L), L / 2);
-  const an = n.map(Math.abs); fa[f] = an[0] >= an[1] && an[0] >= an[2] ? 0 : an[1] >= an[2] ? 1 : 2;
-}
-// 정점 법선(부드럽게 — 같은 재질 · 같은 축 안에서는 나눠 쓴다)
-const vn = new Float64Array(nv * 3);
-for (let f = 0; f < nt; f++) for (let k = 0; k < 3; k++) { const v = I[f * 3 + k], n = FN[f * 2], A = FN[f * 2 + 1]; for (let j = 0; j < 3; j++) vn[v * 3 + j] += n[j] * A; }
-const key = new Map(), OP = [], ON = [], OUV = [], OSI = [], OSW = [], byMat = [[], [], []];
-for (let f = 0; f < nt; f++) {
-  const tri = [];
-  for (let k = 0; k < 3; k++) {
-    const v = I[f * 3 + k], kk = v * 8 + fm[f] * 3 + (fm[f] === 1 ? fa[f] : 0);   // 셔츠만 축으로 가른다(결은 셔츠에만 입힌다)
-    let o = key.get(kk);
-    if (o === undefined) {
-      o = OP.length / 3; key.set(kk, o);
-      OP.push(X(v), Y(v), Z(v));
-      const L = Math.hypot(vn[v * 3], vn[v * 3 + 1], vn[v * 3 + 2]) || 1; ON.push(vn[v * 3] / L, vn[v * 3 + 1] / L, vn[v * 3 + 2] / L);
-      const ax = fa[f], u = ax === 0 ? Z(v) : X(v), w = ax === 1 ? Z(v) : Y(v); OUV.push(u, w);
-      for (let j = 0; j < 4; j++) { OSI.push(SI[v * 4 + j]); OSW.push(SW[v * 4 + j]); }
-    }
-    tri.push(o);
+/* 줄인 메시 하나를 굽는다(가까운 것 TRIS · 먼 것 TRIS_LO) — 뼈 자리는 원본 겉 점에서 잰 것을 같이 쓴다 */
+function bake(TRIS_) {
+  const D = decimate(P, F0.I, [['x', TRIS_]]).x;
+  const Pd = Float64Array.from(D.P), I = Uint32Array.from(D.I), nv = Pd.length / 3, nt = I.length / 3;
+  const X = i => Pd[i * 3], Y = i => Pd[i * 3 + 1], Z = i => Pd[i * 3 + 2];
+  /* ⑤ 무게 */
+  const CAND = [['hips', 'spine', 'chest', 'neck', 'head', 'upperArmR', 'upperArmL'], ['chest', 'upperArmR', 'foreArmR', 'handR'], ['chest', 'upperArmL', 'foreArmL', 'handL'],
+    ['hips', 'thighR', 'shinR', 'footR'], ['hips', 'thighL', 'shinL', 'footL']];
+  const SW = new Uint8Array(nv * 4), SI = new Uint8Array(nv * 4);
+  for (let i = 0; i < nv; i++) {
+    const p = [X(i), Y(i), Z(i)], g = part(p);
+    let cand = CAND[g];
+    if (g === 0 && (p[1] < armpitY - 0.04 * H || Math.abs(p[0]) < chestHalf * 0.55)) cand = cand.slice(0, 5);   // 어깨 둘레만 위팔을 따른다
+    const w = cand.map(n => [n, 1 / (segD(p, SEG[n]) ** 4 + 1e-7)]).sort((a, b) => b[1] - a[1]).slice(0, 2);
+    const sum = w[0][1] + w[1][1]; let w0 = Math.round(w[0][1] / sum * 255);
+    SI[i * 4] = BI[w[0][0]]; SI[i * 4 + 1] = BI[w[1][0]]; SW[i * 4] = w0; SW[i * 4 + 1] = 255 - w0;
   }
-  byMat[fm[f]].push(...tri);
+  /* 세모마다 재질(가운데 점으로) · 상자 투영 축 · 정점 가르기 */
+  const fm = new Uint8Array(nt), fa = new Uint8Array(nt), FN = [];
+  for (let f = 0; f < nt; f++) {
+    const a = I[f * 3], b = I[f * 3 + 1], c = I[f * 3 + 2];
+    fm[f] = matOf([(X(a) + X(b) + X(c)) / 3, (Y(a) + Y(b) + Y(c)) / 3, (Z(a) + Z(b) + Z(c)) / 3]);
+    const ux = X(b) - X(a), uy = Y(b) - Y(a), uz = Z(b) - Z(a), vx = X(c) - X(a), vy = Y(c) - Y(a), vz = Z(c) - Z(a);
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], L = Math.hypot(...n) || 1; FN.push(n.map(x => x / L), L / 2);
+    const an = n.map(Math.abs); fa[f] = an[0] >= an[1] && an[0] >= an[2] ? 0 : an[1] >= an[2] ? 1 : 2;
+  }
+  // 정점 법선(부드럽게 — 같은 재질 · 같은 축 안에서는 나눠 쓴다)
+  const vn = new Float64Array(nv * 3);
+  for (let f = 0; f < nt; f++) for (let k = 0; k < 3; k++) { const v = I[f * 3 + k], n = FN[f * 2], A = FN[f * 2 + 1]; for (let j = 0; j < 3; j++) vn[v * 3 + j] += n[j] * A; }
+  const key = new Map(), OP = [], ON = [], OUV = [], OSI = [], OSW = [], byMat = [[], [], []];
+  for (let f = 0; f < nt; f++) {
+    const tri = [];
+    for (let k = 0; k < 3; k++) {
+      const v = I[f * 3 + k], kk = v * 8 + fm[f] * 3 + (fm[f] === 1 ? fa[f] : 0);   // 셔츠만 축으로 가른다(결은 셔츠에만 입힌다)
+      let o = key.get(kk);
+      if (o === undefined) {
+        o = OP.length / 3; key.set(kk, o);
+        OP.push(X(v), Y(v), Z(v));
+        const L = Math.hypot(vn[v * 3], vn[v * 3 + 1], vn[v * 3 + 2]) || 1; ON.push(vn[v * 3] / L, vn[v * 3 + 1] / L, vn[v * 3 + 2] / L);
+        const ax = fa[f], u = ax === 0 ? Z(v) : X(v), w = ax === 1 ? Z(v) : Y(v); OUV.push(u, w);
+        for (let j = 0; j < 4; j++) { OSI.push(SI[v * 4 + j]); OSW.push(SW[v * 4 + j]); }
+      }
+      tri.push(o);
+    }
+    byMat[fm[f]].push(...tri);
+  }
+  const onv = OP.length / 3, idx = [].concat(...byMat), groups = []; let st = 0;
+  for (let m = 0; m < 3; m++) { groups.push([st, byMat[m].length, m]); st += byMat[m].length; }
+  /* 담기 — 자리 u16×3 · 법선 i8×3(4 맞춤) · uv u16×2(−2..2 m) · 뼈 u8×4 · 무게 u8×4 · 번호 u16|u32 */
+  const mn = [0, 1, 2].map(k => Math.min(...OP.filter((_, i) => i % 3 === k))), mx = [0, 1, 2].map(k => Math.max(...OP.filter((_, i) => i % 3 === k)));
+  const i32 = onv > 65535, pb = (onv * 6 + 3) & ~3, nb = (onv * 3 + 3) & ~3, ub = onv * 4, sb = onv * 4;
+  const buf = Buffer.alloc(pb + nb + ub + sb * 2 + idx.length * (i32 ? 4 : 2));
+  for (let i = 0; i < onv; i++) {
+    for (let k = 0; k < 3; k++) { buf.writeUInt16LE(Math.round((OP[i * 3 + k] - mn[k]) / (mx[k] - mn[k]) * 65535), (i * 3 + k) * 2); buf.writeInt8(Math.round(ON[i * 3 + k] * 127), pb + i * 3 + k); }
+    for (let k = 0; k < 2; k++) buf.writeUInt16LE(Math.max(0, Math.min(65535, Math.round((OUV[i * 2 + k] + 2) / 4 * 65535))), pb + nb + (i * 2 + k) * 2);
+    for (let k = 0; k < 4; k++) { buf[pb + nb + ub + i * 4 + k] = OSI[i * 4 + k]; buf[pb + nb + ub + sb + i * 4 + k] = OSW[i * 4 + k]; }
+  }
+  idx.forEach((v, j) => i32 ? buf.writeUInt32LE(v, pb + nb + ub + sb * 2 + j * 4) : buf.writeUInt16LE(v, pb + nb + ub + sb * 2 + j * 2));
+  return { onv, nt: idx.length / 3, i32: i32 ? 1 : 0, mn, mx, groups, b: buf.toString('base64'), byMat, OP, idx, OSI, OSW };
 }
-const onv = OP.length / 3, idx = [].concat(...byMat), groups = []; let st = 0;
-for (let m = 0; m < 3; m++) { groups.push([st, byMat[m].length, m]); st += byMat[m].length; }
-/* 담기 — 자리 u16×3 · 법선 i8×3(4 맞춤) · uv u16×2(−2..2 m) · 뼈 u8×4 · 무게 u8×4 · 번호 u16|u32 */
-const mn = [0, 1, 2].map(k => Math.min(...OP.filter((_, i) => i % 3 === k))), mx = [0, 1, 2].map(k => Math.max(...OP.filter((_, i) => i % 3 === k)));
-const i32 = onv > 65535, pb = (onv * 6 + 3) & ~3, nb = (onv * 3 + 3) & ~3, ub = onv * 4, sb = onv * 4;
-const buf = Buffer.alloc(pb + nb + ub + sb * 2 + idx.length * (i32 ? 4 : 2));
-for (let i = 0; i < onv; i++) {
-  for (let k = 0; k < 3; k++) { buf.writeUInt16LE(Math.round((OP[i * 3 + k] - mn[k]) / (mx[k] - mn[k]) * 65535), (i * 3 + k) * 2); buf.writeInt8(Math.round(ON[i * 3 + k] * 127), pb + i * 3 + k); }
-  for (let k = 0; k < 2; k++) buf.writeUInt16LE(Math.max(0, Math.min(65535, Math.round((OUV[i * 2 + k] + 2) / 4 * 65535))), pb + nb + (i * 2 + k) * 2);
-  for (let k = 0; k < 4; k++) { buf[pb + nb + ub + i * 4 + k] = OSI[i * 4 + k]; buf[pb + nb + ub + sb + i * 4 + k] = OSW[i * 4 + k]; }
-}
-idx.forEach((v, j) => i32 ? buf.writeUInt32LE(v, pb + nb + ub + sb * 2 + j * 4) : buf.writeUInt16LE(v, pb + nb + ub + sb * 2 + j * 2));
 const r5 = a => a.map(v => +(+v).toFixed(4));
+const HI = bake(TRIS), LO = bake(TRIS_LO);
+const lod = Q => ({ nv: Q.onv, nt: Q.nt, i32: Q.i32, mn: r5(Q.mn), mx: r5(Q.mx), groups: Q.groups, b: Q.b });
 const OUT = {
-  src: path.basename(src), H, nv: onv, nt: idx.length / 3, i32: i32 ? 1 : 0, mn: r5(mn), mx: r5(mx), groups,
+  src: path.basename(src), H, ...lod(HI), lo: lod(LO),
   bones: BONES.map(([n, p]) => [n, p, r5(n === 'upperArmL' ? armL.shoulder : n === 'upperArmR' ? armR.shoulder : joints[n])]),
   armDir: { L: r5(armL.dir), R: r5(armR.dir) }, hand: { L: r5(armL.tip), R: r5(armR.tip) }, toe: { L: r5(toe('L')), R: r5(toe('R')) },
   info: { crotchY: +crotchY.toFixed(3), armpitY: +armpitY.toFixed(3), neckY: +neckY.toFixed(3), hemY: +hemY.toFixed(3), ankleY: +ankleY.toFixed(3), chestHalf: +chestHalf.toFixed(3) },
-  b: buf.toString('base64'),
 };
 const head = `/* data-player-mesh.js — CASTAWAY · 자료(base64) — 읽지 말 것
    사용자 사람 모형(meshes/player/Player1.fbx — 레포 밖) → tools/player-mesh.mjs(세우기 · QEM · 뼈 17 · 바지/셔츠/살갗 · 무게) — 98-player-body.js 가 푼다 */
 const PLAYER_MESH=`;
 fs.writeFileSync(path.join(ROOT, 'engine/js/data-player-mesh.js'), head + JSON.stringify(OUT) + ';\n');
-const cnt = [0, 1, 2].map(m => byMat[m].length / 3);
-console.log(`${path.basename(src)} · 세모 ${F0.I.length / 3} → ${idx.length / 3} · 정점 ${onv} · 바지/셔츠/살갗 ${cnt.join('/')}`);
+const cnt = Q => [0, 1, 2].map(m => Q.byMat[m].length / 3).join('/');
+console.log(`${path.basename(src)} · 세모 ${F0.I.length / 3} → 가까이 ${HI.nt} · 멀리 ${LO.nt} · 정점 ${HI.onv}/${LO.onv} · 바지/셔츠/살갗 ${cnt(HI)} · ${cnt(LO)}`);
 console.log('높이', OUT.info, '팔 방향 L', OUT.armDir.L, '손목 t', armL.tWrist.toFixed(3), '/', armL.tMax.toFixed(3));
 console.log('뼈', OUT.bones.map(([n, , p]) => n + ' ' + p.join(',')).join(' | '));
 console.log(`→ engine/js/data-player-mesh.js · ${(fs.statSync(path.join(ROOT, 'engine/js/data-player-mesh.js')).size / 1024).toFixed(0)} KB`);
-if (DEBUG) fs.writeFileSync(path.join(ROOT, '.ci-tmp/player-debug.json'), JSON.stringify({ P: OP.map(v => +v.toFixed(4)), I: idx, groups, bones: OUT.bones, SI: OSI, SW: OSW, prof: armL.prof }));
+if (DEBUG) fs.writeFileSync(path.join(ROOT, '.ci-tmp/player-debug.json'), JSON.stringify({ P: HI.OP.map(v => +v.toFixed(4)), I: HI.idx, groups: HI.groups, bones: OUT.bones, SI: HI.OSI, SW: HI.OSW, prof: armL.prof }));

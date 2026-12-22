@@ -12,6 +12,7 @@
    ========================================================================== */
 const BOTS={n:6, list:[], group:null, built:false, far:420, live:260,
   names:['driftwood','Mango_Kim','coconutJ','raftmaker','Nari','island_dad','tidepool','sora_99','flintboy','Haneul','castaway42','bamboo_jo','yuna.k','seashell','RJ_wanders','minjun'],
+  items:['axe_stone','pick_stone','torch','rifle_bolt','shotgun'],
   rockK:{granite:1,basalt:1,karst:1,sandstone:1,copper:1,iron:1,coal:1,zinc:1,galena:1,flint:1,malachite:1,cassiterite:1,sphalerite:1,cinnabar:1}};
 try{ const q=new URLSearchParams(location.search).get('bots'); if(q!==null&&q!=='') BOTS.n=Math.max(0,Math.min(16,(+q)|0)); }catch(e){}
 
@@ -33,7 +34,7 @@ function botSpot(cx,cz,r0,r1,away){
   return null;
 }
 function botMake(i){
-  const B=pbMakeBody('bot'+i); B.rig.userData.lightRole='recv';
+  const B=pbMakeBody('bot'+i,true); B.rig.userData.lightRole='recv';
   const name=BOTS.names[i%BOTS.names.length];
   const tag=makeTagSprite(name); tag.scale.set(0.34*tag.userData.aspect,0.34,1); tag.position.y=2.12; B.rig.add(tag);
   const b={i, name, B, S:pbState(), tag, x:0, y:0, z:0, vy:0, yaw:Math.random()*6.28, task:'idle', t:0, dur:2, tx:0, tz:0,
@@ -79,13 +80,14 @@ function botNearTree(b,R){
   }
   return best;
 }
+/* 가까운 바위 — 바위 칸(30-props.js RKF · 8 m)에서 둘레 칸만 본다(예전엔 소품 55만을 다 훑어 일을 고를 때마다 멈칫했다) */
 function botNearRock(b,R){
-  if(typeof PROPS==='undefined') return null;
-  let best=null, bd=R*R;
-  for(const p of PROPS){
-    if(!BOTS.rockK[p.k]||p.dead||p.mined||p.ug) continue;
-    const dx=p.x-b.x, dz=p.z-b.z; if(Math.abs(dx)>R||Math.abs(dz)>R) continue;
-    const d=dx*dx+dz*dz; if(d<bd&&botLand(p.x,p.z)){ bd=d; best=p; }
+  if(typeof RKF==='undefined'||!RKF.g.size) return null;
+  let best=null, bd=R*R; const C=RKF.C;
+  for(let gz=Math.floor((b.z-R)/C);gz<=Math.floor((b.z+R)/C);gz++) for(let gx=Math.floor((b.x-R)/C);gx<=Math.floor((b.x+R)/C);gx++){
+    const a=RKF.g.get(rkKey(gx,gz)); if(!a) continue;
+    for(const p of a){ if(!BOTS.rockK[p.k]||p.dead||p.mined||p.ug) continue;
+      const dx=p.x-b.x, dz=p.z-b.z, d=dx*dx+dz*dz; if(d<bd&&botLand(p.x,p.z)){ bd=d; best=p; } }
   }
   return best;
 }
@@ -159,6 +161,12 @@ function updateBots(dt){
     if(!pbShared()) return;
     BOTS.group=new THREE.Group(); BOTS.group.name='bots'; scene.add(BOTS.group);
     for(let i=0;i<BOTS.n;i++){ const b=botMake(i), p=botSpot(PL.pos.x,PL.pos.z,20,90)||{x:PL.pos.x+botRnd(-6,6),z:PL.pos.z+botRnd(-6,6)}; botPlace(b,p.x,p.z); BOTS.list.push(b); }
+    /* 들 것을 미리 빚고 셰이더를 상륙할 때 한 번에 짠다 — 처음 꺼내 드는 순간 0.2~0.5 초씩 멈췄다(2026-11-25 잰 값: 1% low 4.6 fps · 가장 긴 프레임 470 ms) */
+    const shown=[];
+    for(const b of BOTS.list) for(const id of BOTS.items){ const g=pbHoldGet(b.B,id); if(g&&!g.visible){ g.visible=true; shown.push(g); } }
+    try{ renderer.compile(scene,camera); }catch(e){}
+    for(const g of shown) g.visible=false;
+    for(const b of BOTS.list){ const id=b.B.holdId; b.B.holdId=undefined; b.B.holdFx=null; pbHold(b.B,id); }
     BOTS.built=true;
   }
   const cx=camera.position.x, cz=camera.position.z;
@@ -173,6 +181,7 @@ function updateBots(dt){
     if(!live) continue;
     botTick(b,dt);
     const dc=Math.hypot(b.x-cx,b.z-cz);
-    b.B.line.visible=dc<60; b.tag.visible=dc<45;
+    const near=dc<12||!b.B.lo;                                       // 12 m 안은 가까운 몸(14k 세모) · 밖은 먼 몸(2.5k) · 테두리는 20 m 안만
+    b.B.mesh.visible=near; if(b.B.lo) b.B.lo.visible=!near; b.B.line.visible=dc<20; b.tag.visible=dc<45;
   }
 }
