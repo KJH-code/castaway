@@ -404,7 +404,7 @@ node tools/probe.mjs island_world.html --do "hurtPL(40,'시험')" PL.hp
 - 하늘에 더하는 것은 `skyScene` 에(땅 카메라 far 에서 잘린다 · `scene.background` 는 null) · 다중 산란은 셰이더와 JS 가 같은 식(`MSL`) · `litCore` 안에서 바깥 이름 금지(워커가 `toString()` 으로 가져간다) ·
   `updateSky` 는 물·땅 유니폼이 있을 때만 건드린다 · 본편 하늘·구름을 고쳤으면 `node tools/mk-cloud-arena.mjs`(sky · arenas).
 - 물 셰이더 — 실수 텍스처 금지(헤드리스가 0 을 읽는다) · 시각은 `uWT`(`uTime` 은 envPatch 것) · 눈→물 방향은 `vVD` · 파도 수를 바꾸면 정점 셰이더의 `vRise`(바다 거품이 읽는다) · 땅 셰이더의 젖은 띠 · `seaSurfAt` 를 같이(water).
-- 바다 거품은 물 셰이더가 수면에 그린다(96-foam.js 는 결 텍스처만) — 뭍에 거품을 칠하는 것을 새로 만들지 말 것. **`uBedB` 의 G · B 칸**은 바닷물이 닿는 데(`seaReachMask`) · 시스택까지의 거리(`seaRockDist`) · **지질도 `uGeo` 의 A 칸은 화강암 몫이 아니라 바닷물이 닿는 데**다(화강암은 `geoW` 가 1 − 나머지 셋으로 센다 — uGeo 를 직접 읽지 말고 `geoW` · `seaReach` 를 거칠 것 · water).
+- 바다 거품은 물 셰이더가 수면에 그린다(96-foam.js 는 결 텍스처만) — 뭍에 거품을 칠하는 것을 새로 만들지 말 것. **`uBedB` 의 G 칸**은 바닷물이 닿는 데(`seaReachMask`) · 물에 선 바위의 물가까지는 `uRockD`(`seaRockField` — 큰 바위의 단계 고르기 `CRAG.S` · `CRAG.MID` · updateCrags 를 바꾸면 셰이더 `rockAt` 도) · **지질도 `uGeo` 의 A 칸은 화강암 몫이 아니라 바닷물이 닿는 데**다(화강암은 `geoW` 가 1 − 나머지 셋으로 센다 — uGeo 를 직접 읽지 말고 `geoW` · `seaReach` 를 거칠 것 · water).
 - `COPY_DIST` 를 바꾸면 `TRUNK_DIST`(= +12)도 · 가지 꺾임 식은 `barkMat` ↔ `limbBend` · 가지 행렬은 `getLimbM`/`setLimbM` 으로만 · `camera.far` 는 못 줄인다(하늘 돔 · 별 · trees).
 - 압축 인스턴스(`instCompact`) 셰이더는 `instanceMatrix` 대신 `INST_MAT`(앞에 `${INST_GUARD}`) · 그 행렬은 `instGetM`/`instSetM` · 그림자용 깊이·거리 재질도 압축으로 단다(perf).
 - 땅 위에 새 메시 계통(scene 에 바로 붙는 땅 위의 것)을 만들면 `surfList`(98-surface.js)에 더할 것 — 땅속에 완전히 들어가 있는 동안 그 목록만 가린다 · 빛을 품은 것은 넣지 않는다(perf).
