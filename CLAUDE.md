@@ -425,6 +425,7 @@ node tools/probe.mjs island_world.html --do "hurtPL(40,'시험')" PL.hp
 - 들짐승 몸의 기울기 · 높이는 `aniTilt` 가 땅 네 점으로 정한다(`a.gp` · `a.gr`) — aniDraw 에서 `R.rotation.x/z` 를 덮어쓰지 말고 더할 것 · 새 몸 꼴(납작한 것)은 `flat` 갈래 · 사체를 새로 굴리면 띄우는 높이(`lift`)도(mobs).
 - 배 모양을 바꾸면 `shipBoxes` 치수도 · 불티 크기는 세계 길이로 · 폭발 불빛은 `BLAST_LIGHT` 하나를 계속 쓴다 · 화면 효과는 캠코더 셰이더 안에서(창 전체 `filter:drop-shadow` 금지 · gameplay).
 - 화면 밖 칸은 `visible` 대신 `setSeen`(층 `SEEN_LAYER` — 그림자 패스는 그대로 그린다 · 30-props.js) — `visible` 로 시야를 거르면 고개를 돌릴 때마다 해 그림자를 다시 그린다 · 화면 크기로 단계를 고르는 것은 창 높이 대신 `renderH()`(캠코더 그림판 · perf).
+- 해 그림자는 `_sunDirty` 에 모아 `LIGHT.sunGap()` 사이로만 다시 그린다(걸을 때 초당 17번이던 것 · perf) · 뼈 몸(몹)을 새로 들이면 `mobLodAdd(mesh)`(먼 단계 · 화면 밖 거르기 — 97-mobs.js) · 그루 · 칸 표를 새로 만들면 `SURF_SKIP`(98-surface.js)에도(안 넣으면 한도를 다 써 땅 위 것이 땅속에서 그려진다 · perf).
 - 대지 폭포 물길은 `fallsPlPath` 하나(그리기 `fallsBuildPl` · 벼랑 바위 걷기 `plFallsClear`) — 식을 바꾸면 둘이 같이 · 판 15 는 갈래 물길 `fallsPlPath2`/`fallsPlStrands`(같은 둘이 쓴다 — 바꾸면 판 15 섬이 바뀐다 · water) · 음악 표본 빚는 함수는 일꾼에 글로 옮긴다(`muWorker` — 바깥 이름 금지 · 새 악기는 그 목록과 `muMake` 열쇠에도 · gameplay).
 - 셰이더 글 — 음수를 그대로 끼우지 말 것(`y-${-0.02}` → 괄호로) · GLSL 예약어 `patch` 를 변수로 쓰지 말 것 · 템플릿 글(백틱) 셰이더의 주석에 백틱 금지.
 - 몹을 본편에 들일 때 — 몸은 `scene` 에 숨겨 두고 돌려 쓴다 · `lightRole:'recv'` · 전역 이름 겹침은 '확인하는 법' 의 이어 붙이기 검사로 · 움직이면 `LIGHT.dirtyAt` · `q.slerpQuaternions(q0,q,w)` 에 자기를 넣지 말 것(r128 · mobs).

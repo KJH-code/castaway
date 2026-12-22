@@ -34,7 +34,7 @@ let ROCK_KINDS=null;                      // 바위 종류(ROCK_R — buildProps
 /* **자동 품질**(`QUAL`) — 프레임이 떨어지면 '어디까지 자세히 그리나' 를 스스로 당긴다(마인크래프트의 그리는 거리처럼).
    `QUAL.k`(0.45~1)가 나무의 제 가지·복제 단계 거리 · 풀과 소품이 보이는 거리 · 덤불·작은 나무를 까는 반경에 곱해진다.
    문턱은 아래 `qualTick` — 50 FPS 를 지키는 쪽으로 잡았다. 설정의 '자동 품질' 로 끈다(끄면 늘 1) */
-const QUAL={k:1, on:true, ema:16, t:0, lo:0.25};   // 바닥 0.3(2026-11-08 — 0.4 에서도 숲 · 산마루가 20~30 FPS 였다) · 0.7 밑부터는 캠코더 그림판 해상도도 낮춘다(46-camcorder.js camcBegin)
+const QUAL={k:1, on:true, ema:16, t:0, lo:0.25, good:0, wait:5, pt:0, fx:0, fz:0};   // 바닥 0.3(2026-11-08 — 0.4 에서도 숲 · 산마루가 20~30 FPS 였다) · 0.7 밑부터는 캠코더 그림판 해상도도 낮춘다(46-camcorder.js camcBegin)
 function qualTick(dtMs,dt){
   const Q=QUAL;
   if(!Q.on){ if(Q.k!==1){ Q.k=1; qualApply(); } return; }
@@ -46,10 +46,20 @@ function qualTick(dtMs,dt){
   /* 2026-11-08 — 많이 모자라면 빨리 내린다(사용자 '숲에서 아직 23 FPS'): 느린 평균이 28 ms(36 FPS) 넘으면 0.6 초마다 0.15 · 22 ms 넘으면 0.9 초마다 0.1 ·
      그 밖(17.4~22)은 예전처럼 1.5 초마다 0.1. 예전엔 1 에서 바닥까지 10 초 넘게 걸려 상륙한 뒤 한참 20 FPS 대였다 */
   /* 2026-11-09 — 17.4 → 17.05 ms(사용자 '어느 바이옴이든 60 고정'): 숲이 느린 평균 17.1 ms(58 FPS)로 머물러 품질을 안 내렸다 */
-  if(Q.ema>17.05&&Q.k>Q.lo){ Q.t+=dt; const far=Q.ema>28, mid=Q.ema>22, need=far?0.6:mid?0.9:1.5;
-    if(Q.t>need){ Q.t=0; Q.k=Math.max(Q.lo,+(Q.k-(far?0.15:0.1)).toFixed(2)); qualApply(); } }
-  else if(Q.ema<13.6&&Q.k<1){ Q.t-=dt; if(Q.t<-8){ Q.t=0; Q.k=Math.min(1,+(Q.k+0.05).toFixed(2)); qualApply(); } }
-  else Q.t*=0.9;
+  /* 2026-12-22 — **다시 올라온다**: 60 Hz 화면에서는 꽉 찬 60 FPS 가 16.7 ms 라 '13.6 ms 밑이면 올린다'가 한 번도 안 걸렸다 — 무거운 데를 한 번 지나면
+     품질이 그 판 내내 바닥에 남았다. 이제 60 을 `wait`(5초) 동안 지키면 0.1 올려 본다. 6초 안에 도로 떨어지면 그 자리에서는 두 배 뒤에 다시(많아야 4분),
+     버티면 절반 뒤에 · 떨어진 자리에서 200 m 넘게 옮기면 5초부터 다시 센다.
+     문턱은 프레임 제한(설정)을 따른다 — 30 으로 묶으면 33 ms 가 제 속도인데 느린 것으로 보고 품질을 바닥까지 내렸다 */
+  const f=(typeof FPS_CAP!=='undefined'&&FPS_CAP>0&&FPS_CAP<60?60/FPS_CAP:1), e=Q.ema/f;
+  if(Q.pt>0&&(Q.pt-=dt)<=0) Q.wait=Math.max(5,Q.wait/2);
+  if(e>17.05&&Q.k>Q.lo){ Q.good=0; Q.t+=dt; const far=e>28, mid=e>22, need=Q.pt>0?0.3:far?0.6:mid?0.9:1.5;   // 올려 본 것이 안 되면 곧바로 물린다
+    if(Q.t>need){ Q.t=0;
+      if(Q.pt>0){ Q.pt=0; Q.wait=Math.min(240,Q.wait*2); Q.fx=PL.pos.x; Q.fz=PL.pos.z; }
+      Q.k=Math.max(Q.lo,+(Q.k-(far?0.15:0.1)).toFixed(2)); qualApply(); } }
+  else{ Q.t*=0.9;
+    if(Q.k<1){ if(Q.wait>5&&Math.hypot(PL.pos.x-Q.fx,PL.pos.z-Q.fz)>200) Q.wait=5;
+      Q.good=e<16.95?Q.good+dt:Math.max(0,Q.good-2*dt);
+      if(Q.good>Q.wait){ Q.good=0; Q.pt=6; Q.k=Math.min(1,+(Q.k+0.1).toFixed(2)); qualApply(); } } }
 }
 function qualApply(){ _tvForce=true; if(typeof FLORA!=='undefined'){ FLORA.far.cx=1e9; FLORA.near.cx=1e9; } }
 /* 화면 밖 칸 거르기 — 칸을 경계구(가로 반경 + 높이 몫 30 m)로 보고 시야 절두체에 안 걸리면 끈다.
@@ -322,7 +332,7 @@ function updateTileVis(){                // 예산(rockBudget · _treeBudget · 
   }
   const QK=QUAL.k;
   for(const RG of act) for(const t of RG.prop){ const d=tileGap(t,px,pz), v=d<=t.d*QK, sn=v&&tileSeen(t,d,6);
-    let f=false; for(const m of t.ms){ if(setVis(m,v)) f=true; setSeen(m,sn); if(castNear(m,d<=SHR)) f=true; }
+    let f=false; for(const m of t.ms){ if(setVis(m,v)) f=true; setSeen(m,sn); if(castNear(m,d<=(m.userData.lightRole==='soft'?26:SHR))) f=true; }   // 풀 그림자는 칸 가장자리가 26 m 안인 것만(2026-12-22 — 그 밖은 그림판 한두 화소인데 해 그림자 한 번에 10~20만 세모였다)
     if(f) LIGHT.dirtyAt(t.cx,t.cz,t.r); }
   /* 참나무·전나무 — 그루마다 단계(위 'TL'). 사람이 0.7 m 넘게 움직였거나 품질이 바뀌면 단계를 다시 고르고,
      바뀐 칸만 다시 채운다(가까운 칸부터 · 노는 중엔 프레임마다 3 ms 남짓). 원본은 한 프레임에 한 칸, 솎은 자료는 3 ms 씩 짓는다 */
@@ -1838,6 +1848,7 @@ function buildBerryTile(bushes){
   bm.instanceMatrix.needsUpdate=true;
   if(bm.instanceColor) bm.instanceColor.needsUpdate=true;
   bm.frustumCulled=false;
+  bm.userData.lightRole='recv';                      // 알은 그림자를 안 드리운다(2026-12-22 — 덤불 그림자에 묻히는데 해 그림자 한 번에 20만 세모)
   berryMesh=bm; propGroup.add(bm);
   for(const p of bushes) p._bm=bm;
   const tile={ms:[bm], cx:(gx+0.5)*PROP_TILE, cz:(gz+0.5)*PROP_TILE, r:PROP_TILE*0.71, d:BERRY_DIST};

@@ -49,6 +49,7 @@ function sheepBuild() {
     SHEEP_GEO = M.geometry; SHEEP_SKIN = M.skin;
     SHEEP_TEX = new THREE.TextureLoader().load(M.textureURL); SHEEP_TEX.flipY = false;
     for (let i = 0; i < SHEEP_MAX; i++) MON.sheep.push(sheepMake(i));
+    if (typeof mobLodAdd === 'function') for (const s of MON.sheep) mobLodAdd(s.mesh);   // 먼 단계 · 화면 밖 거르기(97-mobs.js — 시험장엔 없다)
   } catch (e) { console.error('[양]', e); }
 }
 function sheepMake(i) {

@@ -1035,7 +1035,7 @@ function tick(dt){
   blob.scale.setScalar(9.2*(1+clamp(W.y/WP.cruise,0,1)*1.2));     // 높이 뜰수록 넓어진다
   if(W.alive&&(W.voiceT-=dt)<0){ W.voiceT=7+Math.random()*9; if(dP<160) mobVoice(W.state==='fly'?'flap':'wyv',W.pos.x,gy+W.y+2,W.pos.z,0.7); }
 }
-return {kind:'wyv', W, WP, build, hide, reset, tick, spawn, PROX};
+return {kind:'wyv', W, WP, build, hide, reset, tick, spawn, PROX, lodMesh:()=>bMesh};   // lodMesh — 먼 단계(97-mobs.js mobLodAdd)
 }
 /* 나눠 쓰는 것 — 모델(기하 · 그림 · 뼈 틀 · 역묶음 행렬)은 한 번만 풀고, 개체는 뼈만 복제한다 */
 const WYV_BL=[];

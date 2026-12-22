@@ -498,21 +498,22 @@ function underFauna(){
     sh.vertexShader='uniform float uBT;\nattribute float aW;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
     { float ph=instanceMatrix[3].x*1.7+instanceMatrix[3].z*2.3; transformed.y+=aW*sin(uBT*17.0+ph)*0.11; }`); };
   bm.customProgramCacheKey=()=>'ubat';
-  const bats=new THREE.InstancedMesh(batGeo(),bm,90); bats.count=0; bats.frustumCulled=false; UNDER.grp.add(bats);
+  /* 굴 생물은 그림자를 안 드리운다(recv) — 프레임마다 옮기니 setMatrixAt 갈고리가 땅속에서도 매 프레임 해 그림자를 다시 그리게 했다(2026-12-22) */
+  const bats=new THREE.InstancedMesh(batGeo(),bm,90); bats.count=0; bats.frustumCulled=false; bats.userData.lightRole='recv'; UNDER.grp.add(bats);
   UNDER.bats={m:bats,list:[]};
   const fm=new THREE.InstancedMesh(fishGeo({id:'cavefish',len:0.16,tall:0.035,thick:0.028,c:[0xe8d4d0,0xf4e8e4,0xd8b8b4],pat:'none'}),new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x221816}),48);
-  fm.count=0; fm.frustumCulled=false; UNDER.grp.add(fm); UNDER.fish={m:fm,list:[]};
+  fm.count=0; fm.frustumCulled=false; fm.userData.lightRole='recv'; UNDER.grp.add(fm); UNDER.fish={m:fm,list:[]};
   /* 동굴영원 — 하얗고 가늘다(몸 · 꼬리 · 다리 넷) */
   const og=new THREE.SphereGeometry(1,8,6); og.scale(0.018,0.012,0.11);
-  const om=new THREE.InstancedMesh(og,new THREE.MeshLambertMaterial({color:0xf0d8d4,emissive:0x281c1a}),16); om.count=0; om.frustumCulled=false; UNDER.grp.add(om); UNDER.olm={m:om,list:[]};
+  const om=new THREE.InstancedMesh(og,new THREE.MeshLambertMaterial({color:0xf0d8d4,emissive:0x281c1a}),16); om.count=0; om.frustumCulled=false; om.userData.lightRole='recv'; UNDER.grp.add(om); UNDER.olm={m:om,list:[]};
   /* 꼽등이 — 굽은 몸에 긴 다리(몸 덩이 + 긴 뒷다리 두 개로 줄여 그린다) */
   const cg=new THREE.SphereGeometry(1,7,5); cg.scale(0.013,0.016,0.028); cg.translate(0,0.022,0);
-  const cm=new THREE.InstancedMesh(cg,new THREE.MeshLambertMaterial({color:0x8a7258}),60); cm.count=0; cm.frustumCulled=false; UNDER.grp.add(cm); UNDER.crick={m:cm,list:[]};
+  const cm=new THREE.InstancedMesh(cg,new THREE.MeshLambertMaterial({color:0x8a7258}),60); cm.count=0; cm.frustumCulled=false; cm.userData.lightRole='recv'; UNDER.grp.add(cm); UNDER.crick={m:cm,list:[]};
   /* 큰 동굴지네 — 마디 열여섯(몸 마디마다 다리 한 쌍을 납작한 판으로) */
   const sg=new THREE.SphereGeometry(1,8,5); sg.scale(0.07,0.035,0.075);
   const lg=new THREE.BoxGeometry(0.30,0.012,0.02); lg.translate(0,0,0);
   const geo=THREE.BufferGeometryUtils?THREE.BufferGeometryUtils.mergeBufferGeometries([sg,lg]):sg;
-  const zm=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0x6a2a18}),16*8); zm.count=0; zm.frustumCulled=false; UNDER.grp.add(zm); UNDER.cent={m:zm,list:[]};
+  const zm=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0x6a2a18}),16*8); zm.count=0; zm.frustumCulled=false; zm.userData.lightRole='recv'; UNDER.grp.add(zm); UNDER.cent={m:zm,list:[]};
 }
 const UNDER_U={t:{value:0}};
 const _uM=new THREE.Matrix4(), _uQt=new THREE.Quaternion(), _uE=new THREE.Euler(), _uV=new THREE.Vector3(), _uS=new THREE.Vector3(1,1,1);

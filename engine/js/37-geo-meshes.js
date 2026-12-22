@@ -15,6 +15,7 @@ TERR_U.uSnow={value:1e4};                                    // 눈선(m) — �
 function geoMeshGeo(name,lod,flat){
   const k=name+'|'+lod+(flat?'|f':''); if(GEO_LF.geo[k]) return GEO_LF.geo[k];
   if(flat){ const g0=geoMeshGeo(name,lod), g=g0.toNonIndexed(); g.computeVertexNormals(); g.computeBoundingSphere(); return GEO_LF.geo[k]=g; }   // 각진 꼴 — 세모마다 제 평면(사용자 요청 2026-11-05 '산을 조금 각지게') · 높이 지도는 이음 꼴로 잰다
+  if(lod==='micro') return GEO_LF.geo[k]=geoMicro(geoMeshGeo(name,'tiny'),150);
   const D=GEO_MESH_DATA[name][lod], bin=atob(D.b), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
   const q=new Uint16Array(u8.buffer,0,D.nv*3), cav=u8.subarray(D.nv*6,D.nv*7), io=D.nv*7+(D.nv%2);
   const idx=D.i32?new Uint32Array(u8.buffer.slice(io,io+D.nt*12)):new Uint16Array(u8.buffer.slice(io,io+D.nt*6));
@@ -25,6 +26,17 @@ function geoMeshGeo(name,lod,flat){
   geoOrient(idx,P,D.nv);
   g.setIndex(new THREE.BufferAttribute(idx,1)); g.computeVertexNormals(); g.computeBoundingSphere();
   return GEO_LF.geo[k]=g;
+}
+/* 아주 가벼운 꼴(2026-12-22 FPS — 멀리 있는 봉우리 조각) — 'tiny'(600 세모)의 꼭짓점을 칸으로 묶어 want 세모쯤으로. 칸마다 가운데에서 가장 먼 꼭짓점을 남겨 실루엣이 안 준다 */
+function geoMicro(g0,want){
+  const P=g0.attributes.position.array, C=g0.attributes.color.array, I=g0.index.array, nv=P.length/3, b=new THREE.Box3().setFromBufferAttribute(g0.attributes.position), c=b.getCenter(new THREE.Vector3()), z=b.getSize(new THREE.Vector3()), L=Math.max(z.x,z.y,z.z);
+  let O=null;
+  for(let n=16;n>=3;n--){ const cs=L/n, M=new Map(), rep=new Uint32Array(nv), far=i=>(P[i*3]-c.x)**2+(P[i*3+1]-c.y)**2+(P[i*3+2]-c.z)**2, K=i=>Math.floor((P[i*3]-b.min.x)/cs)*4096+Math.floor((P[i*3+1]-b.min.y)/cs)*64+Math.floor((P[i*3+2]-b.min.z)/cs);
+    for(let i=0;i<nv;i++){ const k=K(i), r=M.get(k); if(r===undefined||far(i)>far(r)) M.set(k,i); }
+    for(let i=0;i<nv;i++) rep[i]=M.get(K(i));
+    O=[]; for(let q=0;q<I.length;q+=3){ const a=rep[I[q]], d=rep[I[q+1]], e=rep[I[q+2]]; if(a!==d&&d!==e&&a!==e) O.push(a,d,e); }
+    if(O.length/3<=want*1.15) break; }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(P,3)); g.setAttribute('color',new THREE.BufferAttribute(C,3)); g.setIndex(O); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
 }
 /* **세모의 차례를 고른다**(2026-11-08 사용자 사진 — 바위 · 산에 검은 세모 구멍): 모형을 줄이며(QEM) 몇십 개의 세모가 뒤집혀(이웃과 같은 쪽으로 모서리를 돈다)
    양면 재질에서 뒷면 빛(어둠)으로 칠해졌다. 두 세모가 나눠 쓰는 모서리를 따라 차례를 퍼뜨려(이웃은 그 모서리를 반대로 돈다) 맞추고, 덩이마다 부피가 음수면 통째로 뒤집는다.
@@ -414,7 +426,7 @@ function geoBuild(){
    작은 바위로 이루어진 것처럼(자기 닮음). 자리는 섬을 지을 때 시드로(봉우리마다 제 난수 · 면 넓이에 비례해 뽑는다) · 그리기는 사람 둘레만:
    90 m 안은 2.5천 세모 · 220 m 안은 600 세모(둘 다 각진 꼴) — 인스턴스 메시(종류 × 단계)를 1초마다 다시 채운다.
    조각도 땅이다 — 똑바로 세우고(돌림만) 높이 지도(geoTop)로 딛는다(geoDetailFloor → geoFloor) · 비탈의 아래쪽이 뜨지 않게 그만큼 더 묻는다 */
-const GEO_DT={n:0, C:64, grid:new Map(), meshes:[], kinds:['rugged_granite_boulder','jagged_stone_peak','cliffside_rock_face','solitary_stone_peak'], cap:{far:72,tiny:300},
+const GEO_DT={n:0, C:64, grid:new Map(), meshes:[], kinds:['rugged_granite_boulder','jagged_stone_peak','cliffside_rock_face','solitary_stone_peak'], cap:{far:72,tiny:300,micro:300},
   res:{y:-1e9,L:{name:'',x:0,z:0,y:0,S:1,cy:1,sy:0}}, last:null};
 function geoDetailBuild(){
   for(const m of GEO_DT.meshes){ scene.remove(m); m.dispose&&m.dispose(); } GEO_DT.meshes.length=0; GEO_DT.grid.clear(); GEO_DT.n=0; GEO_DT.last=null;
@@ -449,30 +461,38 @@ function geoDetailBuild(){
   /* 그리기 — 종류 × 단계마다 인스턴스 메시 하나(제 재질 · 화면 거르기는 끈다 — 인스턴스가 흩어져 있다) */
   const base=geoMat();
   for(let ki=0;ki<GEO_DT.kinds.length;ki++){ const nm=GEO_DT.kinds[ki]; if(!GEO_MESH_DATA[nm]) continue;
-    for(const lod of ['far','tiny']){ const mat=base.clone(); mat.onBeforeCompile=base.onBeforeCompile; mat.customProgramCacheKey=base.customProgramCacheKey;
+    for(const lod of ['far','tiny','micro']){ const mat=base.clone(); mat.onBeforeCompile=base.onBeforeCompile; mat.customProgramCacheKey=base.customProgramCacheKey;
       mat.color.setRGB(0.54*0.98,0.52*0.96,0.49*0.92); if(base.userData.rkU) mat.userData=Object.assign({},base.userData);
       const im=new THREE.InstancedMesh(geoMeshGeo(nm,lod,true),mat,GEO_DT.cap[lod]); im.count=0; im.frustumCulled=false;
       im.userData.lightRole=lod==='far'?'full':'recv'; im.userData.dt={ki,lod}; im.visible=false; scene.add(im); GEO_DT.meshes.push(im); } }
 }
-const _dtM=new THREE.Matrix4(), _dtQ=new THREE.Quaternion(), _dtV=new THREE.Vector3(), _dtS=new THREE.Vector3(), _dtY=new THREE.Vector3(0,1,0);
+const _dtM=new THREE.Matrix4(), _dtQ=new THREE.Quaternion(), _dtV=new THREE.Vector3(), _dtS=new THREE.Vector3(), _dtY=new THREE.Vector3(0,1,0), _dtFr=new THREE.Frustum(), _dtSp=new THREE.Sphere();
 function geoDetailUpdate(){
   if(!GEO_DT.n||!GEO_DT.meshes.length) return;
   /* 자동 품질이 반경을 당긴다(2026-11-09 FPS — 산꼭대기에서 이 조각만 116만 세모 · 절반은 그림자에도 · 품질이 바닥이어도 220 m 그대로였다):
      220 m · 고운 꼴 90 m 를 QUAL.k 배(110 m · 45 m 밑으로는 안 당긴다) */
-  const QK=Math.max(0.5,QUAL.k), R=220*QK, RN=90*QK;
-  const cx=camera.position.x, cz=camera.position.z, C=GEO_DT.C, gx=Math.floor(cx/C), gz=Math.floor(cz/C), rc=Math.ceil(R/C);
-  const key=gx*65536+gz; if(GEO_DT.last&&GEO_DT.last.key===key&&GEO_DT.last.q===QK&&Math.hypot(GEO_DT.last.x-cx,GEO_DT.last.z-cz)<12) return;
-  GEO_DT.last={key,x:cx,z:cz,q:QK};
-  const cand=[];
-  for(let dz=-rc;dz<=rc;dz++) for(let dx=-rc;dx<=rc;dx++){ const a=GEO_DT.grid.get((gx+dx)*65536+gz+dz); if(!a) continue;
-    for(const i of a){ const d=Math.hypot(GEO_DT.x[i]-cx,GEO_DT.z[i]-cz)-GEO_DT.hw[i]; if(d<R) cand.push(d,i); } }
-  const ord=[]; for(let j=0;j<cand.length;j+=2) ord.push(j); ord.sort((a,b)=>cand[a]-cand[b]);
-  const fill={}; for(const im of GEO_DT.meshes){ im.count=0; fill[im.userData.dt.ki+im.userData.dt.lod]=im; }
-  for(const j of ord){ const i=cand[j+1], lod=cand[j]<RN?'far':'tiny', im=fill[GEO_DT.k[i]+lod]; if(!im||im.count>=GEO_DT.cap[lod]) continue;
-    _dtV.set(GEO_DT.x[i],GEO_DT.y[i],GEO_DT.z[i]); _dtQ.setFromAxisAngle(_dtY,GEO_DT.yaw[i]); _dtS.setScalar(GEO_DT.s[i]);
-    _dtM.compose(_dtV,_dtQ,_dtS); im.setMatrixAt(im.count++,_dtM); }
-  for(const im of GEO_DT.meshes){ im.visible=im.count>0; if(im.count) instUp(im); }      // 빈 것은 숨긴다(인스턴스 0 개여도 그리기 · 그림자 호출과 값 넘기기는 든다) · 쓰는 앞부분만 올린다
-  if(typeof LIGHT!=='undefined'&&LIGHT.dirtyAt) LIGHT.dirtyAt(cx,cz,R);
+  /* 2026-12-22 — 단계를 셋으로(고운 2,500 · 600 · 아주 가벼운 150 세모)하고 **화면 밖 조각은 안 담는다**(그림자를 드리우는 고운 꼴만 둘레 전부). 품질이 바닥이어도 69만 세모였다.
+     고르기는 12 m 옮겼을 때 · 담기는 눈이 3° 넘게 돌았을 때도(거르기에 그만큼 여유를 둔다) */
+  const QK=Math.max(0.5,QUAL.k), R=220*QK, RN=45*QK, RM=130*QK, D=GEO_DT;
+  const cx=camera.position.x, cz=camera.position.z, C=D.C, gx=Math.floor(cx/C), gz=Math.floor(cz/C), rc=Math.ceil(R/C);
+  const key=gx*65536+gz, mv=!D.last||D.last.key!==key||D.last.q!==QK||Math.hypot(D.last.x-cx,D.last.z-cz)>=12;
+  if(mv){ D.last={key,x:cx,z:cz,q:QK};
+    const cand=[];
+    for(let dz=-rc;dz<=rc;dz++) for(let dx=-rc;dx<=rc;dx++){ const a=D.grid.get((gx+dx)*65536+gz+dz); if(!a) continue;
+      for(const i of a){ const d=Math.hypot(D.x[i]-cx,D.z[i]-cz)-D.hw[i]; if(d<R) cand.push([d,i]); } }
+    cand.sort((a,b)=>a[0]-b[0]); D.cand=cand; }
+  if(!D.cand.length&&!mv) return;
+  const q=camera.quaternion; if(!mv&&D.cq&&Math.abs(q.dot(D.cq))>0.99966) return;          // 3° 안(사원수 반각)
+  (D.cq=D.cq||new THREE.Quaternion()).copy(q);
+  camera.updateMatrixWorld(); _dtM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse); _dtFr.setFromProjectionMatrix(_dtM);
+  const fill={}; for(const im of D.meshes){ const dt=im.userData.dt; fill[dt.ki+dt.lod]=im; if(mv||dt.lod!=='far') im.count=0; }
+  for(const [d,i] of D.cand){ const lod=d<RN?'far':d<RM?'tiny':'micro'; if(lod==='far'&&!mv) continue;
+    const im=fill[D.k[i]+lod]; if(!im||im.count>=D.cap[lod]) continue;
+    if(lod!=='far'){ _dtSp.center.set(D.x[i],D.y[i]+D.hw[i]*0.5,D.z[i]); _dtSp.radius=D.hw[i]*1.8+(Math.max(0,d)+D.hw[i])*0.08+14; if(!_dtFr.intersectsSphere(_dtSp)) continue; }   // 14 m — 다시 고를 때까지 걷는 만큼
+    _dtV.set(D.x[i],D.y[i],D.z[i]); _dtQ.setFromAxisAngle(_dtY,D.yaw[i]); _dtS.setScalar(D.s[i]);
+    _dtM.compose(_dtV,_dtQ,_dtS).toArray(im.instanceMatrix.array,(im.count++)*16); }
+  for(const im of D.meshes){ if(!mv&&im.userData.dt.lod==='far') continue; im.visible=im.count>0; if(im.count) instUp(im); }      // 빈 것은 숨긴다(인스턴스 0 개여도 그리기 · 그림자 호출과 값 넘기기는 든다) · 쓰는 앞부분만 올린다
+  if(mv&&typeof LIGHT!=='undefined'&&LIGHT.dirtyAt) LIGHT.dirtyAt(cx,cz,RN+30);
 }
 /* 조각의 윗면(디딜 높이) — 가장 높은 것 · 없으면 −1e9 */
 function geoDetailFloor(x,z){
@@ -487,12 +507,13 @@ function geoDetailFloor(x,z){
 /* 가까우면 촘촘한 꼴로(1초에 한 번) */
 let _geoT=0;
 function updateGeoMeshes(dt){
-  if(!GEO_LF.meshes.length||(_geoT-=dt)>0) return; _geoT=1;
+  if(!GEO_LF.meshes.length) return;
+  geoDetailUpdate();                                                       // 봉우리 조각은 프레임마다 — 고개를 돌리면 화면 안 것을 다시 담는다(움직임이 없으면 바로 돌아온다)
+  if((_geoT-=dt)>0) return; _geoT=1;
   const cx=camera.position.x, cz=camera.position.z;
   for(const m of GEO_LF.meshes){ const L=m.userData.geo, r=L.S*0.9, d=Math.hypot(L.x-cx,L.z-cz)-r;
     /* 2026-11-08 FPS(사용자 요청 — 가장 높은 산에서 렉): 예전엔 봉우리 크기의 1.1 배 안이 9만 세모 · 4 배 안이 1.6만이라 산마루에선 둘레 산 수십 채가 다 고운 꼴이었다
        (각진 꼴이라 정점이 세모의 세 배 — 산을 감추면 30 → 53 FPS). 이제 0.45 배 · 2.2 배 · 자동 품질(QUAL.k)이 더 당긴다 */
     const K=Math.max(0.5,QUAL.k), want=d<Math.max(50,L.S*0.12)*K&&GEO_MESH_DATA[L.name].ultra?'ultra':d<Math.max(300,L.S*2.0)*K?'near':'far';   // 9만 세모는 올라서 있거나 바로 곁의 산 하나뿐
     if(m.userData.lod!==want){ m.userData.lod=want; m.geometry=geoMeshGeo(L.name,want,true); } }
-  geoDetailUpdate();
 }
