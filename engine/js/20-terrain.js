@@ -1431,7 +1431,7 @@ float plumeAt(vec2 xz){ vec2 g=xz/uGrid.y+uGrid.x*0.5; vec2 i=floor(g), f=g-i;
          섬이 비친다. 땅 높이 텍스처를 네 번 읽는 값이다 */
       float hitK=0.0;
       { float tt=3.0;
-        for(int i=0;i<4;i++){ vec2 g=floor((vWW.xz+Rr.xz*tt)/uGrid.y+uGrid.x*0.5); float e=elev1(g);
+        for(int i=0;i<4;i++){ vec2 g=floor((vWW.xz+Rr.xz*tt)/uGrid.y+uGrid.x*0.5); float e=uRiver>0.5&&i<3?elevAt(vWW.xz+Rr.xz*tt):elev1(g);   // 강 — 가까운 세 걸음은 네 점을 섞는다(칸 10 m 의 한 점으로 읽으면 비치는 뭍이 칸 모양 톱니로 섰다)
           hitK=max(hitK,smoothstep(0.0,2.0,e+step(0.4,e)*3.0-(vWW.y+Rr.y*tt))); tt*=3.0; }
         vec3 land=(uAmb*0.9+uSunCol*max(uSunDir.y,0.0)*0.22)*vec3(0.12,0.16,0.085);
         sky=mix(sky,land,hitK*0.92); }
@@ -1756,14 +1756,15 @@ function buildWater(){
   const plW=typeof PLAT!=='undefined'&&PLAT.on, lakeM=plW?PLAT.lakeM:null, lakeL=plW?PL_LAKE*CELL/GCELL:0;
   WATER_U.uLakeY.value=plW?lakeL:-1e4; WATER_U.uRapK.value=plW&&plMoreRivers()?1:0;
   /* 판 15 — 바다로 떨어지는 폭포의 입술 둘레는 강어귀처럼 수위를 내리지 않는다(벼랑 발치의 바다가 '둑'이 되어 입술 앞 강물이 3~6 m 꺼졌다) */
-  const seaLip=new Uint8Array(N*N); if(plW&&typeof FALLS!=='undefined') for(const f of FALLS.list){ if(!f.v2||!f.sea) continue; const R=f.w*0.8+CELL*2;
+  const rk15=plW&&plMoreRivers(), seaLip=new Uint8Array(N*N); if(plW&&typeof FALLS!=='undefined') for(const f of FALLS.list){ if(!f.v2||!f.sea) continue; const R=f.w*0.8+CELL*2;
     for(let gz=Math.max(1,Math.floor((f.z0-R)/CELL+N/2));gz<=Math.min(N-2,Math.ceil((f.z0+R)/CELL+N/2));gz++) for(let gx=Math.max(1,Math.floor((f.x0-R)/CELL+N/2));gx<=Math.min(N-2,Math.ceil((f.x0+R)/CELL+N/2));gx++)
       if(Math.hypot((gx+0.5-N/2)*CELL-f.x0,(gz+0.5-N/2)*CELL-f.z0)<R) seaLip[IDX(gx,gz)]=1; }
   const RL=new Float32Array(N*N), DD=new Float32Array(N*N), rcells=[];
   for(let z=1;z<N-1;z++) for(let x=1;x<N-1;x++){ const i=IDX(x,z); if(!F.river[i]) continue;
     let bank=1e9;                                      // 가장 낮은 둑 — 둑이 바다면 해수면(0)으로 친다
     for(let dz=-1;dz<=1;dz++) for(let dx=-1;dx<=1;dx++){ const j=i+dz*N+dx; if(F.river[j]) continue; if(plW&&F.elev[j]>0.3) continue; const b=Math.max(F.elev[j],0); if(b<bank) bank=b; }
-    DD[i]=seaLip[i]?0:Math.max(0,F.wlev[i]-(bank-0.03)); rcells.push(i); }   // DD — 지을 때의 수위에서 얼마나 내려야 하나
+    DD[i]=seaLip[i]||(rk15&&F.wlev[i]>3)?0:Math.max(0,F.wlev[i]-(bank-0.03));   // 판 15 — 바다 곁 벼랑 위의 높은 물(3 m 위)은 강어귀가 아니다: 그 큰 '내린 몫'이 내륙 소 · 강까지 번져 수면이 4~7 m 꺼졌다
+    rcells.push(i); }   // DD — 지을 때의 수위에서 얼마나 내려야 하나
   /* 내린 몫을 물길을 따라 퍼뜨린다 — 한 칸 갈 때마다 10 cm 씩 덜 내린다(어귀의 1 m 내림이 50 m 쯤에 걸쳐 풀린다).
      수위 자체가 아니라 '내린 몫'을 퍼뜨리므로 산골짜기의 가파른 물길은 제 깊이를 그대로 지킨다 */
   for(let pass=0;pass<24;pass++){ let ch=0;
@@ -1820,7 +1821,8 @@ function buildWater(){
     const gx0=Math.max(0,Math.floor((Math.min(ax,bx)-R)/CELL+N/2)), gx1=Math.min(N-1,Math.ceil((Math.max(ax,bx)+R)/CELL+N/2));
     const gz0=Math.max(0,Math.floor((Math.min(az,bz)-R)/CELL+N/2)), gz1=Math.min(N-1,Math.ceil((Math.max(az,bz)+R)/CELL+N/2));
     for(let gz=gz0;gz<=gz1;gz++) for(let gx=gx0;gx<=gx1;gx++){ const px=(gx+0.5-N/2)*CELL, pz=(gz+0.5-N/2)*CELL;
-      const t=clamp(((px-ax)*(bx-ax)+(pz-az)*(bz-az))/(ab*ab),0,1), d=Math.hypot(px-ax-(bx-ax)*t,pz-az-(bz-az)*t); if(d<R) fallC[IDX(gx,gz)]=1; } }
+      const tr=((px-ax)*(bx-ax)+(pz-az)*(bz-az))/(ab*ab), t=clamp(tr,0,1); if(f.v2&&(tr>1||tr<0)) continue;   // 판 15 — 소 너머로 흘러 나가는 물은 폭포 띠가 아니다(판이 빠져 구멍이 났다)
+      const d=Math.hypot(px-ax-(bx-ax)*t,pz-az-(bz-az)*t); if(d<R) fallC[IDX(gx,gz)]=1; } }
   for(let z=0;z<N-1;z++) for(let x=0;x<N-1;x++){
     if(!nearRiver(x,z)) continue;
     const a=vw2(x,z), b=vw2(x,z+1), c=vw2(x+1,z), d=vw2(x+1,z+1);
@@ -1828,15 +1830,25 @@ function buildWater(){
     /* **턱을 건너는 칸은 안 깐다**(사용자 지적: 폭포 둘레에 검은 세모가 허공에 떠 있다) — 저수지와 소처럼 수위가 크게 다른 물길이
        맞닿으면 격자점 평균이 둘 사이를 비스듬한 판으로 이어, 벼랑 앞 허공에 깊은 물(짙은 빛 · 알파 1)이 섰다. 한 칸에서 3 m 넘게
        떨어지는 것은 폭포다 — 물살 판(36-falls.js)이 덮는다 */
-    if(Math.max(a,b,c,d)-Math.min(a,b,c,d)>(plW&&!fallC[IDX(x,z)]?3.0*CELL/GCELL:3.0)) continue;   // 판 11 — 칸이 섬 배율만큼 커서(4.25 배면 10.6 m) 가파른 여울도 3 m 넘게 떨어져 판이 빠지고 계단처럼 끊겼다(2026-11-08 사용자 '폭포가 부서진다')
+    const i0=IDX(x,z), rng=Math.max(a,b,c,d)-Math.min(a,b,c,d);
+    /* 판 15 — 급류가 굽는 데 · 소에서 낮은 강으로 넘치는 데는 한 칸에 13~28 m 떨어져도 땅에 붙은 물이다: 네 귀퉁이가 다 제 땅에서 10 m 안(소 깊이)이면 깐다 */
+    const hug=rk15&&!fallC[i0]&&rng<32&&Math.max(a-F.elev[i0],b-F.elev[i0+N],c-F.elev[i0+1],d-F.elev[i0+N+1])<10;
+    /* 판 15 — 둑 귀퉁이가 물보다 4 m 넘게 낮으면 판이 둑 바깥 벼랑으로 늘어진다(검은 물 자락) — 안 깐다 */
+    let t1=true, t2=true, low=0;                                                    // 두 세모(a,b,c · c,b,d)를 따로 거른다 · low — 늘어진 귀퉁이
+    if(rk15&&!fallC[i0]&&rng>4){ const q=[[i0,a],[i0+N,b],[i0+1,c],[i0+N+1,d]]; let lw=1e9; for(const [j,v] of q) if(wet(j)) lw=Math.min(lw,v);
+      if(lw===1e9) continue; q.forEach(([j,v],k)=>{ if(!wet(j)&&v<lw-4) low|=1<<k; }); t1=!(low&7); t2=!(low&14); if(!t1&&!t2) continue; }
+    if(!hug&&rng>(plW&&!fallC[i0]?3.0*CELL/GCELL:3.0)) continue;   // 판 11 — 칸이 섬 배율만큼 커서(4.25 배면 10.6 m) 가파른 여울도 3 m 넘게 떨어져 판이 빠지고 계단처럼 끊겼다(2026-11-08 사용자 '폭포가 부서진다')
     const X=(x-N/2)*CELL, Z=(z-N/2)*CELL, S=CELL;
     { const i=IDX(x,z); WSURF.q[i]=1; WSURF.h[i]=a; WSURF.h[i+N]=b; WSURF.h[i+1]=c; WSURF.h[i+N+1]=d; }
-    tris.push(X,a,Z, X,b,Z+S, X+S,c,Z,
-              X+S,c,Z, X,b,Z+S, X+S,d,Z+S);
+    if(t1) tris.push(X,a,Z, X,b,Z+S, X+S,c,Z);
+    if(t2) tris.push(X+S,c,Z, X,b,Z+S, X+S,d,Z+S);
     let ea=inner(x,z), eb=inner(x,z+1), ec=inner(x+1,z), ed=inner(x+1,z+1);
     /* 판 11 — 땅 밑에 묻힌 격자점은 녹이지 않는다: 물가는 판과 땅이 만나는 금이 된다(녹이면 칸 모양대로 톱니가 섰다 — 2026-11-08 사용자 사진 · 호수 물가) */
     if(plW){ const bur=(e,xx,zz,v)=>(v<=F.elev[IDX(xx,zz)]+0.02?Math.max(e,0.5):e); ea=bur(ea,x,z,a); eb=bur(eb,x,z+1,b); ec=bur(ec,x+1,z,c); ed=bur(ed,x+1,z+1,d); }
-    edg.push(ea,eb,ec, ec,eb,ed);
+    /* 판 15 — 층층 대지의 물길은 격자점에 새겨지는데 가장자리 몫(inner)은 칸으로 세어 반 칸 비켜, 한쪽 물가가 톱니로 비쳤다. 바다 어귀 위에선 녹이지 않는다(물가는 판과 땅이 만나는 금) */
+    if(rk15){ if(a>1) ea=Math.max(ea,0.6); if(b>1) eb=Math.max(eb,0.6); if(c>1) ec=Math.max(ec,0.6); if(d>1) ed=Math.max(ed,0.6); }
+    if(t1) edg.push(ea,eb,ec); if(t2) edg.push(ec,eb,ed);
+    if(low){ if(low&1) ea=0; if(low&2) eb=0; if(low&4) ec=0; if(low&8) ed=0; }
     { const i=IDX(x,z); WSURF.e[i]=ea; WSURF.e[i+N]=eb; WSURF.e[i+1]=ec; WSURF.e[i+N+1]=ed; }
   }
   if(tris.length){
