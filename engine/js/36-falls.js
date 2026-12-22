@@ -128,24 +128,30 @@ function fallsCrags(seed){
      · 가장자리는 들쭉날쭉 찢기고 · 밑동은 물보라에 묻혀 흐려진다
    그래서 무늬를 v 에 따라 흐르는 빠르기를 늘린(가속) 좌표로 읽는다 — 세로로 늘인 잡음 세 겹을 서로 비틀고(도메인 휨) 흐른 거리 s=v²으로 민다.
    빛은 램버트(그늘 · 해 그림자 · 구름 그림자를 다 받는다) + 등 뒤 해에 비치는 몫(얇은 물 판이 빛을 통과시킨다) */
-function fallsMat(veil){
+function fallsMat(veil,rap){   // rap — 급류 판(fallsBuildRapids): uv.y 는 흐른 거리/14 m · 가장자리와 끝은 꼭짓점 몫 aK 가 녹인다
   const m=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,depthWrite:false,side:THREE.DoubleSide,emissive:0x1c2226});
-  if(veil) m.defines={FALLS_VEIL:1};
+  if(veil) m.defines={FALLS_VEIL:1}; if(rap) m.defines={FALLS_RAPID:1};
   m.onBeforeCompile=sh=>{ sh.uniforms.uFT=FALLS.U.uFT; if(TERR_U.uSunDir) sh.uniforms.uSunDir=TERR_U.uSunDir;
-    sh.vertexShader='varying vec2 vFU;\nvarying vec3 vFW;\nvarying vec3 vFV;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFU=uv; vFW=(modelMatrix*vec4(transformed,1.0)).xyz; vFV=vFW-cameraPosition;');
-    sh.fragmentShader='uniform float uFT;\n'+(TERR_U.uSunDir?'uniform vec3 uSunDir;\n':'const vec3 uSunDir=vec3(0.3,0.8,0.2);\n')+'varying vec2 vFU;\nvarying vec3 vFW;\nvarying vec3 vFV;\n'
+    sh.vertexShader='varying vec2 vFU;\nvarying vec3 vFW;\nvarying vec3 vFV;\n#ifdef FALLS_RAPID\nattribute float aK;\nvarying float vFK;\n#endif\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n#ifdef FALLS_RAPID\nvFK=aK;\n#endif\nvFU=uv; vFW=(modelMatrix*vec4(transformed,1.0)).xyz; vFV=vFW-cameraPosition;');
+    sh.fragmentShader='uniform float uFT;\n'+(TERR_U.uSunDir?'uniform vec3 uSunDir;\n':'const vec3 uSunDir=vec3(0.3,0.8,0.2);\n')+'varying vec2 vFU;\nvarying vec3 vFW;\nvarying vec3 vFV;\n#ifdef FALLS_RAPID\nvarying float vFK;\n#endif\n'
       +'float fh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\n'
       +'float fn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(fh(i),fh(i+vec2(1,0)),f.x),mix(fh(i+vec2(0,1)),fh(i+vec2(1,1)),f.x),f.y); }\n'
       +'float fb(vec2 p){ return fn(p)*0.55+fn(p*2.13+7.1)*0.30+fn(p*4.37+3.3)*0.15; }\n'
       +sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       { float u=vFU.x, v=vFU.y, t=uFT;
         float s=v*v*3.2+v*0.6;                                                     // 흐른 거리(가속) — 마루에서 느리고 아래로 갈수록 빠르다
+        #ifdef FALLS_RAPID
+        s=v*1.5;                                                                  // 급류 — 고른 빠르기(길이만큼 무늬가 되풀이)
+        #endif
         vec2 q=vec2(u*7.0, s*1.6-t*1.9);
         vec2 wq=vec2(fb(q*vec2(0.6,0.35)+1.7), fb(q*vec2(0.6,0.35)+5.3))-0.5;       // 도메인 휨 — 물뭉치가 휘고 엉킨다
         float clump=fb(q*vec2(1.0,0.45)+wq*2.2);                                    // 큰 물뭉치
         float strand=fb(vec2(u*23.0+wq.x*4.0, s*3.4-t*3.1));                        // 가는 물가닥(규칙적인 골이 안 서게 휜 좌표로)
         float spray=fn(vec2(u*60.0+wq.y*9.0, s*10.0-t*7.0));                       // 잔 물방울
         float aer=smoothstep(0.02,0.55,v);                                         // 공기가 섞인 정도 — 마루 0 → 아래 1
+        #ifdef FALLS_RAPID
+        aer=0.45;
+        #endif
         float white=clamp(smoothstep(0.42,0.70,clump)*0.75+smoothstep(0.55,0.85,strand)*0.45+smoothstep(0.7,0.95,spray)*0.25,0.0,1.0);
         white=mix(white*0.35,max(white,0.55+0.45*clump),aer*0.85);
         vec3 clear=vec3(0.10,0.22,0.24)+vec3(0.14,0.18,0.18)*smoothstep(0.3,0.8,strand);   // 맑은 물 판 — 짙은 청록에 결이 비친다
@@ -156,6 +162,9 @@ function fallsMat(veil){
         float ue=fract(u), edge=smoothstep(0.0,rag,ue)*smoothstep(1.0,1.0-rag,ue);   // 갈래(판 15)는 uv.x 를 2k~2k+1 로 받는다 — 무늬는 갈래마다 다르고 가장자리는 갈래마다
         float body=mix(0.62,0.95,white)*(0.75+0.25*smoothstep(0.2,0.6,clump));
         diffuseColor.a=edge*body*smoothstep(0.0,0.05,v)*mix(1.0,0.55+0.45*smoothstep(0.25,0.6,clump),smoothstep(0.85,1.0,v));
+        #ifdef FALLS_RAPID
+        diffuseColor.a=smoothstep(0.02,0.55,vFK-0.30*(1.0-vFK)*fn(vec2(u*9.0,s*5.0-t*2.0)))*mix(0.84,0.97,white);   // 물가 — 잡음으로 들쭉날쭉
+        #endif
         #ifdef FALLS_VEIL
         /* 물보라 장막 — 물살 앞에 떠 흩어지는 물안개 판(떨어질수록 짙다 · 성긴 덩이 · 희다) */
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.94,0.96,0.97),0.75);
@@ -166,7 +175,7 @@ function fallsMat(veil){
       { /* 등 뒤 해 — 얇은 물 판을 해가 뒤에서 비추면 밝게 빛난다(맑은 물 쪽이 더) */
         vec3 vd=normalize(vFV); float bk=pow(max(dot(vd,normalize(uSunDir)),0.0),4.0)*smoothstep(0.0,0.2,uSunDir.y);
         totalEmissiveRadiance+=vec3(0.55,0.62,0.55)*bk*0.5; }`); };
-  m.customProgramCacheKey=()=>'falls4'+(veil?'v':''); return m;
+  m.customProgramCacheKey=()=>'falls5'+(veil?'v':'')+(rap?'r':''); return m;
 }
 /* 소의 거품 — 내리꽂힌 물이 바닥에서 되솟아 사방으로 퍼지는 흰 물(가운데가 끓듯 가장 희고 · 바깥으로 흐르며 가닥이 찢기고 · 가장자리에서 맑은 물로 스러진다).
    예전엔 흰 원판 하나였다(사용자 지적: 소가 판판한 흰 원이다) */
@@ -330,21 +339,39 @@ function fallsRibbon(rows,w,tx,tz,mat,u0,ground,ox,oz){
   const m=new THREE.Mesh(g,mat); m.renderOrder=4; scene.add(m); FALLS.meshes.push(m); return m;
 }
 /* 급류(판 15 — 14-plateau.js plRapid)의 흰 물 — 강물 판 위에 흰 물 혀 둘~셋(물살 재질 · 물을 따라 흐른다) · 급류 밑과 가운데에 튀는 물 */
+/* 가파른 물길의 물 — 강물 격자는 10 m 칸이라 급류가 각진 검은 판으로 보이고 흰 물이 그 밑에 묻혔다(2026-12-22). 물길(PLAT.paths)에서 기울기 0.2 넘는 토막마다
+   폭 전체를 덮는 매끈한 판 하나를 2.5 m 마디로 깐다: 높이는 그려진 강물(riverSurfAt) · 땅 위 — 길이 쪽으로 부풀려(±10 m 최댓값) 고르게 펴 각진 판을 덮는다 */
+function fallsRapidSheets(){
+  const Sc=CELL/GCELL, C=8, mat=fallsMat(false,true);
+  for(const Q of PLAT.paths){ const pp=Q.pts, hw=Q.hw*Sc*1.08, n=pp.length, steep=new Uint8Array(n);
+    for(let k=0;k<n-1;k++) if((pp[k].w-pp[k+1].w)/(Math.hypot(pp[k+1].x-pp[k].x,pp[k+1].z-pp[k].z)||1)>0.2) steep[k]=1;
+    for(let a=0;a<n-1;a++){ if(!steep[a]) continue; let b=a; while(b<n-1&&(steep[b]||steep[b+1])) b++;
+      const k0=Math.max(0,a-1), k1=Math.min(n-1,b+1), rows=[]; a=b;
+      const at=k=>pp[clamp(k,0,n-1)], cr=(p0,p1,p2,p3,t)=>0.5*(2*p1+(p2-p0)*t+(2*p0-5*p1+4*p2-p3)*t*t+(3*p1-p0-3*p2+p3)*t*t*t);
+      for(let k=k0;k<k1;k++){ const p0=at(k-1),p1=at(k),p2=at(k+1),p3=at(k+2), m=Math.max(1,Math.ceil(Math.hypot(p2.x-p1.x,p2.z-p1.z)*Sc/2.5));
+        for(let q=0;q<m+(k===k1-1?1:0);q++){ const t=q/m; rows.push([cr(p0.x,p1.x,p2.x,p3.x,t)*Sc,cr(p0.z,p1.z,p2.z,p3.z,t)*Sc,(p1.w+(p2.w-p1.w)*t)*Sc]); } }
+      const R=rows.length; if(R<4) continue;
+      const cum=[0]; for(let j=1;j<R;j++) cum.push(cum[j-1]+Math.hypot(rows[j][0]-rows[j-1][0],rows[j][1]-rows[j-1][1]));
+      const X=new Float32Array(R*(C+1)), Z=X.slice(), G=X.slice(), V=X.slice(); let Y=X.slice();
+      for(let j=0;j<R;j++){ const A=rows[Math.max(0,j-2)], B=rows[Math.min(R-1,j+2)], l=Math.hypot(B[0]-A[0],B[1]-A[1])||1, nx=-(B[1]-A[1])/l, nz=(B[0]-A[0])/l;
+        for(let c=0;c<=C;c++){ const o=(c/C*2-1)*hw, i=j*(C+1)+c; X[i]=rows[j][0]+nx*o; Z[i]=rows[j][1]+nz*o; G[i]=fallsGround(X[i],Z[i]); const v=riverSurfAt(X[i],Z[i]); V[i]=v===null?-1e9:v+0.15;
+          Y[i]=v!==null?v+0.25:rows[j][2]-G[i]<10?rows[j][2]+0.25:G[i]+0.2; } }
+      const W=C+1, D=Y.slice();                                                    // 부풀리기 → 두 번 고르기(길이 · 폭)
+      for(let j=0;j<R;j++) for(let c=0;c<=C;c++){ let m=-1e9; for(let q=Math.max(0,j-2);q<=Math.min(R-1,j+2);q++) m=Math.max(m,Y[q*W+c]); D[j*W+c]=m; }
+      Y=D; for(let pass=0;pass<3;pass++){ const T=Y.slice(); for(let j=0;j<R;j++) for(let c=0;c<=C;c++){ let m=0,k=0; for(let q=Math.max(0,j-1);q<=Math.min(R-1,j+1);q++) for(let e=Math.max(0,c-1);e<=Math.min(C,c+1);e++){ m+=T[q*W+e]; k++; } Y[j*W+c]=m/k; } }
+      const P=[], UV=[], K=[], I=[], Lt=cum[R-1];
+      for(let j=0;j<R;j++) for(let c=0;c<=C;c++){ const i=j*W+c, sv=Math.abs(c/C*2-1), g=G[i]+0.2, dry=clamp((g-Y[i])/1.2,0,1);   // dry — 물보다 높은 둑은 덮지 않는다
+        P.push(X[i],Math.max(Y[i],g,V[i]),Z[i]); UV.push(c/C,cum[j]/14); K.push(Math.min(1,(1-sv)/0.3)*Math.min(1,cum[j]/9,(Lt-cum[j])/9)*(1-dry)); }
+      for(let j=0;j<R-1;j++) for(let c=0;c<C;c++){ const i=j*W+c, q=i+W; I.push(i,i+1,q+1,i,q+1,q); }
+      const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2)); g.setAttribute('aK',new THREE.Float32BufferAttribute(K,1));
+      g.setIndex(I); g.computeVertexNormals(); g.computeBoundingSphere();
+      { const N3=g.attributes.normal.array; for(let i=0;i<N3.length;i+=3) if(N3[i+1]<0){ N3[i]*=-1; N3[i+1]*=-1; N3[i+2]*=-1; } }
+      const m=new THREE.Mesh(g,mat); m.renderOrder=4; scene.add(m); FALLS.meshes.push(m); } }
+}
 function fallsBuildRapids(mat){
-  const Sc=CELL/GCELL;
-  for(const R of PLAT.rapids){ const pts=R.pts.map(p=>[p.x*Sc,p.z*Sc]), hw=R.hw*Sc, rnd=mulberry32(hashStr('rapid'+Math.round(pts[0][0])+'|'+Math.round(pts[0][1])));
+  const Sc=CELL/GCELL; fallsRapidSheets();
+  for(const R of PLAT.rapids){ const pts=R.pts.map(p=>[p.x*Sc,p.z*Sc]), hw=R.hw*Sc;
     const surf=(x,z,d)=>{ const v=typeof riverSurfAt==='function'?riverSurfAt(x,z):null; return v===null?d:v; };
-    /* 흰 물 혀 — 물길의 고른 물높이(지을 때의 꼴 — 그려진 강물 판은 10 m 칸이라 각진다) 위 0.35 m 를 따라 · 넓고 옅은 장막 둘 + 가는 흰 혀 둘~셋 */
-    const n=4+((rnd()*2)|0);
-    for(let k=0;k<n;k++){ const veil=k<2, lo0=veil?(k-0.5)*hw*0.7:(rnd()*2-1)*hw*0.5, sw=veil?hw*1.3:hw*(0.22+0.2*rnd()), ph=rnd()*6.28, fq=0.5+rnd()*0.6, rows=[];
-      for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i], dx=b[0]-a[0], dz=b[1]-a[1], l=Math.hypot(dx,dz)||1, nx=-dz/l, nz=dx/l, lo=lo0+(veil?0:Math.sin(i*fq+ph)*hw*0.22), x=b[0]+nx*lo, z=b[1]+nz*lo;   // 흰 혀는 물길을 따라 이리저리 휜다
-        rows.push([x,R.pts[i].w*Sc+0.35,z,1+0.3*i/pts.length,nx,nz]); }
-      if(rows.length<3) continue;
-      const P=[], UV=[], I=[], C=3;
-      rows.forEach((r,j)=>{ for(let c=0;c<=C;c++){ const sv=c/C*2-1, x=r[0]+r[4]*sv*sw*0.5*r[3], z=r[2]+r[5]*sv*sw*0.5*r[3]; P.push(x,Math.max(r[1],fallsGround(x,z)+0.15),z); UV.push(k*2+21+c/C*0.999,(veil?0.5:0.15)+0.45*j/(rows.length-1)); } });
-      for(let j=0;j<rows.length-1;j++) for(let c=0;c<C;c++){ const a=j*(C+1)+c, b2=a+C+1; I.push(a,a+1,b2+1,a,b2+1,b2); }
-      const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2)); g.setIndex(I); g.computeVertexNormals(); g.computeBoundingSphere();
-      const m=new THREE.Mesh(g,veil?(FALLS.veil||mat):mat); m.renderOrder=4; scene.add(m); FALLS.meshes.push(m); }
     /* 튀는 물 — 급류 가운데 몇 곳과 밑 */
     const f={px:pts[pts.length-1][0], pz:pts[pts.length-1][1], w:hw*2, rapid:1};
     for(let i=3;i<pts.length;i+=3){ const x=pts[i][0], z=pts[i][1]; FALLS.spl.push({x,y:surf(x,z,R.pts[i].w*Sc)+0.1,z,k:0.45,f}); }

@@ -257,6 +257,14 @@ function plCarve(pts,hw){
     else if(pts.fillBed&&d<hw+3&&E[i]<bw+0.2) E[i]=bw+0.2; }                         // 급류 — 벼랑 발치에서도 둑이 물보다 높게(메운 둑)                   // 판 15 — 입술 앞(plWl rim 꼬리)은 벼랑 끝의 무른 비탈까지 둑을 쌓는다(물이 둑보다 높아 강물 판이 잘렸다) · 입술 너머 · 벼랑 밑은 안 건드린다
 }
 /* 소 — 폭포가 떨어지는 웅덩이 */
+/* 판 17 — 입술 너머(폭포가 떨어지는 쪽 9 m · 물길 폭)의 무른 벼랑 끝도 물길로 판다(벼랑 밑 — 물보다 3 m 낮은 땅 — 은 안 건드린다). 예전엔 둑 쌓기가 물길 끝을 가로질러
+   둑을 세워 강이 폭포 15 m 앞에서 끊겼다(시드 apple -1997,1052) */
+function plLip(x0,z0,w,dx,dz,hw){
+  if((P.tv|0)<17) return; const E=F.elev, R=F.river, Wl=F.wlev, r=hw+10;
+  for(let gz=Math.max(1,Math.floor((z0-r)/CELL+N/2));gz<=Math.min(N-2,Math.ceil((z0+r)/CELL+N/2));gz++) for(let gx=Math.max(1,Math.floor((x0-r)/CELL+N/2));gx<=Math.min(N-2,Math.ceil((x0+r)/CELL+N/2));gx++){
+    const i=gz*N+gx, X=(gx-N/2)*CELL-x0, Z=(gz-N/2)*CELL-z0, f=X*dx+Z*dz, o=Math.abs(X*dz-Z*dx); if(f<0||f>9||o>=hw||E[i]<w-3) continue;
+    const bed=w-0.85*(1-(o/hw)*(o/hw))-0.15; if(bed<E[i]) E[i]=bed; R[i]=1; Wl[i]=Wl[i]>0?Math.min(Wl[i],w):w; }
+}
 function plPool(x,z,r,w){
   const E=F.elev, R=F.river, Wl=F.wlev;
   for(let gz=Math.floor((z-r-3)/CELL+N/2);gz<=Math.ceil((z+r+3)/CELL+N/2);gz++) for(let gx=Math.floor((x-r-3)/CELL+N/2);gx<=Math.ceil((x+r+3)/CELL+N/2);gx++){
@@ -271,11 +279,29 @@ function plWl(pts,hw,w0,rim){
   for(let l=0;l<pts.length;l++){ const p=pts[l], q=pts[Math.min(pts.length-1,l+1)], r=pts[Math.max(0,l-1)], dx=q.x-r.x, dz=q.z-r.z, dl=Math.hypot(dx,dz)||1, nx=-dz/dl, nz=dx/dl;
     if(rim&&tail[l]<12){ w-=0.004*CELL; p.w=w; p.lv=1; pts.rim=1; continue; }                   // 판 15 — 입술 앞 12 m 는 물높이를 그대로 끌고 간다(벼랑 끝의 무른 비탈이 물높이를 한 걸음씩 끌어내려 강물 판이 입술 앞에서 끊겼다) const p=pts[l], q=pts[Math.min(pts.length-1,l+1)], r=pts[Math.max(0,l-1)], dx=q.x-r.x, dz=q.z-r.z, dl=Math.hypot(dx,dz)||1, nx=-dz/dl, nz=dx/dl;
     /* 이미 판 물(소 · 다른 강)은 땅으로 안 친다 — 소를 판 뒤에 재면 소 바닥을 따라 물높이가 3 m 꺼졌다(물이 둑 밑에 숨어 마른 도랑으로 보였다) */
-    let lo=1e9; for(const s of [0,-1,1]){ const k=plGi(p.x+nx*s*hw*0.7,p.z+nz*s*hw*0.7); if(!F.river[k]&&!(rim&&E[k]<w-2.5)) lo=Math.min(lo,E[k]); }   // rim(판 15) — 벼랑 밑 땅은 둑으로 안 친다(물높이가 입술 앞 20~30 m 에서 15~35 m 꺼져 강과 폭포가 끊겼다)
+    const Ec=rim&&(P.tv|0)>=17?E[plGi(p.x,p.z)]-1.5:-1e9;                          // 판 17 — 가운데보다 1.5 m 넘게 꺼진 옆은 둑이 아니라 벼랑이다(물높이가 옆 벼랑을 따라 해수면 밑까지 꺼졌다 — CASTAWAY 2708,562)
+    let lo=1e9; for(const s of [0,-1,1]){ const k=plGi(p.x+nx*s*hw*0.7,p.z+nz*s*hw*0.7); if(s&&E[k]<Ec) continue; if(!F.river[k]&&!(rim&&E[k]<w-2.5)) lo=Math.min(lo,E[k]); }   // rim(판 15) — 벼랑 밑 땅은 둑으로 안 친다(물높이가 입술 앞 20~30 m 에서 15~35 m 꺼져 강과 폭포가 끊겼다)
     w=lo<1e9?Math.min(w-0.004*CELL,lo-0.55):w-0.004*CELL; p.w=w; }
   return w;
 }
 /* 대지 j 에서 바깥(od)으로 떨어질 벼랑 끝 — 이미 흐르는 강 곁은 피한다 */
+/* 판 17 — 대지를 건너는 길이 가운데서 벼랑을 만나면 거기서 끊는다(그 자리가 새 입술 — plCourse 가 폭포 · 급류로 잇는다). 판 15 · 16 은 rim 규칙(낮은 땅을 둑으로 안 침)이
+   길 가운데 벼랑에서도 물높이를 붙들어, 강이 70 m 허공에서 사라지고 폭포가 강 없이 허공에서 떨어졌다(시드 mango). 끊으면 1 · 그대로면 0 · 시작하자마자 벼랑이면 -1(rim 없이) */
+function plCut(pts,hw,w0){
+  if((P.tv|0)<17) return 0;
+  const E=F.elev, n=pts.length; plWl(pts,hw,w0,true); for(const p of pts) p.lv=0;
+  const tail=new Float32Array(n); for(let k=n-2;k>=0;k--) tail[k]=tail[k+1]+Math.hypot(pts[k+1].x-pts[k].x,pts[k+1].z-pts[k].z);
+  let gone=0, lx=pts[0].x, lz=pts[0].z, lk=0, lg=0; const hi=[];          // l* — 물높이에 닿은 마지막 땅 · hi — 8 m 앞의 물높이(벼랑 끝에서 물높이가 한 걸음씩 꺼져도 턱을 알아본다)
+  for(let k=0;k<n-1;k++){ const a=pts[k], b=pts[k+1], L=tail[k]-tail[k+1], m=Math.max(1,Math.ceil(L));
+    for(let q=0;q<m;q++){ const t=q/m, x=a.x+(b.x-a.x)*t, z=a.z+(b.z-a.z)*t, i=plGi(x,z), w=a.w+(b.w-a.w)*t, g=F.river[i]?F.wlev[i]:E[i];
+      if(tail[k]-L*t<8) return 0;                                                    // 끝 8 m 는 본디 입술이다
+      gone+=L/m; hi.push([gone,w]); while(hi.length>1&&hi[0][0]<gone-8) hi.shift(); const wm=hi[0][1];
+      if(g>w-1.5&&w>wm-0.6){ lx=x; lz=z; lk=k; lg=gone; }
+      else if(g<wm-4||(E[i]<=0.25&&wm>2.6)){   // 바다가 파고든 만도 벼랑이다
+        if(lg<hw*2) return -1;
+        pts.length=lk+1; if(Math.hypot(lx-pts[lk].x,lz-pts[lk].z)>0.5) pts.push({x:lx,z:lz,w:0}); return pts.length>1?1:-1; } } }
+  return 0;
+}
 function plExit(j,fx,fz,odx,odz,rnd){
   const S=PLAT.list[j], E=F.elev, id=PLAT.id, Rb=S.R*S.ex*1.3;
   const gx0=Math.max(3,Math.floor((S.x-Rb)/CELL+N/2)), gx1=Math.min(N-4,Math.ceil((S.x+Rb)/CELL+N/2)), gz0=Math.max(3,Math.floor((S.z-Rb)/CELL+N/2)), gz1=Math.min(N-4,Math.ceil((S.z+Rb)/CELL+N/2));
@@ -354,13 +380,23 @@ function plCourse(cx,cz,w,odx,odz,hwc,from,rnd,D2S,tail){   // tail — 입술�
     if(j>=0&&!PLAT.list[j].crown){
       const S=PLAT.list[j], ox=ax-L.x, oz=az-L.z, ol=Math.hypot(ox,oz)||1;
       const xi=plExit(j,ax,az,(ox/ol+S.nx)*0.5,(oz/ol+S.nz)*0.5,rnd);
-      if(xi>=0){ const bx=plGx(xi), bz=plGz(xi), pts=plMeander(ax,az,bx,bz,j,hwc,rnd);
-        w=plWl(pts,hwc,wp,v15); plCarve(pts,hwc); PLAT.paths.push({pts,hw:hwc}); S.river=1; tail=pts;
+      if(xi>=0){ let bx=plGx(xi), bz=plGz(xi); const pts=plMeander(ax,az,bx,bz,j,hwc,rnd), cut=plCut(pts,hwc,wp);
+        if(cut>0){ bx=pts[pts.length-1].x; bz=pts[pts.length-1].z; }
+        w=plWl(pts,hwc,wp,v15&&cut>=0); plCarve(pts,hwc); PLAT.paths.push({pts,hw:hwc}); S.river=1; tail=pts;
         const sx=bx-S.x, sz=bz-S.z, sl=Math.hypot(sx,sz)||1, tx=bx-pts[pts.length-2].x, tz=bz-pts[pts.length-2].z, tl=Math.hypot(tx,tz)||1;
-        odx=sx/sl*0.6+tx/tl*0.4; odz=sz/sl*0.6+tz/tl*0.4; const ol2=Math.hypot(odx,odz)||1; odx/=ol2; odz/=ol2;
+        odx=sx/sl*0.6+tx/tl*0.4; odz=sz/sl*0.6+tz/tl*0.4; if(cut>0){ odx=tx/tl; odz=tz/tl; } const ol2=Math.hypot(odx,odz)||1; odx/=ol2; odz/=ol2; plLip(bx,bz,w,odx,odz,hwc);
         cx=bx; cz=bz; from=j; continue; } }
     /* 낮은 들(또는 산허리)이다 — 바다까지 */
     const pts=plDescend(ax,az,wp,D2S);
+    /* 판 17 — 바다(또는 낮은 들)로 가는 길이 벼랑을 만나면 거기서 끊고 폭포로 — 예전엔 물길이 바다 벼랑 끝에서 폭포 없이 뚝 끊겼다(CASTAWAY 2708,562) */
+    if(pts&&(P.tv|0)>=17){ plWl(pts,hwc,wp); let k=2, hit=0;
+      for(;k<pts.length-1;k++){ const nw=k+1===pts.length-1?Math.min(pts[k+1].w,0.2):pts[k+1].w; if(pts[k].w-nw>3.5){ hit=1; break; } }
+      if(!hit){ let q=0; while(q<pts.length&&pts[q].w>0.3&&E[plGi(pts[q].x,pts[q].z)]>0.25) q++;                  // 바다에 닿는 점 — 그 앞 8 m 에 물이 2.5 m 넘게 높으면 바다 벼랑이다
+        if(q<pts.length&&q>2){ let u=q, acc=0; while(u>0&&acc<8){ acc+=Math.hypot(pts[u].x-pts[u-1].x,pts[u].z-pts[u-1].z); u--; }
+          if(pts[u].w>2.6){ k=u; while(k+1<q&&pts[k+1].w>Math.max(2.6,pts[u].w-0.6)) k++; if(k>=2) hit=1; } } }
+      if(hit){ const e=pts[k], q=pts[k+1], l=Math.hypot(q.x-e.x,q.z-e.z)||1, dx=(q.x-e.x)/l, dz=(q.z-e.z)/l;
+        if(plLanding(e.x,e.z,dx,dz,e.w)){ pts.length=k+1; w=plWl(pts,hwc,wp,true); plCarve(pts,hwc); PLAT.paths.push({pts,hw:hwc});
+          cx=e.x; cz=e.z; odx=dx; odz=dz; plLip(cx,cz,w,dx,dz,hwc); from=j; tail=pts; continue; } } }
     if(pts){ plWl(pts,hwc,wp); pts[pts.length-1].w=Math.min(pts[pts.length-1].w,0.2); plCarve(pts,hwc); PLAT.paths.push({pts,hw:hwc}); }
     break;
   }
@@ -403,13 +439,14 @@ function plSprings(rnd,D2S){
     if(heads.some(h=>Math.hypot(h.x-hx,h.z-hz)<120)) continue;
     const hw=3.4+rnd()*0.6, wp=Math.min(E[hi],E[plGi(hx+3,hz)],E[plGi(hx-3,hz)],E[plGi(hx,hz+3)],E[plGi(hx,hz-3)])-0.6;
     const xi=plExit(j,hx,hz,S.nx,S.nz,rnd); if(xi<0) continue;
-    const bx=plGx(xi), bz=plGz(xi); if(Math.hypot(bx-hx,bz-hz)<S.R*0.5) continue;
+    let bx=plGx(xi), bz=plGz(xi); if(Math.hypot(bx-hx,bz-hz)<S.R*0.5) continue;
     plPool(hx,hz,hw*1.3,wp);
-    const pts=plMeander(hx,hz,bx,bz,j,hw,rnd), w=plWl(pts,hw,wp,true); plCarve(pts,hw); PLAT.paths.push({pts,hw,spring:1}); S.river=1;
+    const pts=plMeander(hx,hz,bx,bz,j,hw,rnd), cut=plCut(pts,hw,wp); if(cut>0){ bx=pts[pts.length-1].x; bz=pts[pts.length-1].z; }
+    const w=plWl(pts,hw,wp,cut>=0); plCarve(pts,hw); PLAT.paths.push({pts,hw,spring:1}); S.river=1;
     heads.push({x:hx,z:hz});
     const sx=bx-S.x, sz=bz-S.z, sl=Math.hypot(sx,sz)||1, tx=bx-pts[pts.length-2].x, tz=bz-pts[pts.length-2].z, tl=Math.hypot(tx,tz)||1;
-    let odx=sx/sl*0.6+tx/tl*0.4, odz=sz/sl*0.6+tz/tl*0.4; const ol=Math.hypot(odx,odz)||1;
-    plCourse(bx,bz,w,odx/ol,odz/ol,hw,j,rnd,D2S,pts); }
+    let odx=sx/sl*0.6+tx/tl*0.4, odz=sz/sl*0.6+tz/tl*0.4; if(cut>0){ odx=tx/tl; odz=tz/tl; } const ol=Math.hypot(odx,odz)||1;
+    plLip(bx,bz,w,odx/ol,odz/ol,hw); plCourse(bx,bz,w,odx/ol,odz/ol,hw,j,rnd,D2S,pts); }
   PLAT.springs=heads;
 }
 /* ⑦ 비탈길 — 대지마다 아래층에서 올라오는 너덜 비탈. 강 · 폭포 · 다른 비탈 곁은 피한다 */
@@ -499,6 +536,8 @@ function plFalls(){
     const v2=plMoreRivers(), x0=d.x0*S, z0=d.z0*S, y0=d.w0*S, x1=d.x1*S, z1=d.z1*S, y1=v2&&d.sea?0:Math.max(0.2,d.w1*S);   // 판 15 — 바다로 떨어지는 폭포의 밑은 해수면(예전 0.85 m 위에 떴다)
     let ux=x0-x1, uz=z0-z1; const ul=Math.hypot(ux,uz)||1; ux/=ul; uz/=ul;
     let aF=0, aH=ul; for(let a=0;a<ul+40;a+=0.5){ const y=heightAt(x1+ux*a,z1+uz*a); if(y<y1+1.5) aF=a; if(y>y0-0.6){ aH=a; break; } }
+    /* 판 17 — 폭포의 위 끝은 땅 높이가 아니라 강물이 끝나는 데(둑이나 강바닥을 입술로 잘못 알아 폭포가 강과 떨어지거나 강 밑에서 났다) */
+    if((P.tv|0)>=17) for(let a=1;a<ul+4;a+=0.5){ const i=IDX(clamp(Math.round((x1+ux*a)/CELL+N/2),0,N-1),clamp(Math.round((z1+uz*a)/CELL+N/2),0,N-1)); if(F.river[i]&&F.wlev[i]>y0-1.5&&F.wlev[i]<y0+4){ aH=a+CELL*0.25; break; } }
     if(aH<aF+1) aH=aF+1;
     const w=clamp(d.hw*S*1.15,6,24);
     FALLS.list.push({res:1, pl:1, x0, z0, y0, x1, z1, y1, drop:y0-y1, w, dx:-ux, dz:-uz, px:x1, pz:z1, py:y1, Lc:aF, aF, aH, Rp:(d.rp||4)*S,
