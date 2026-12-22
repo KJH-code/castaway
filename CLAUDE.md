@@ -385,6 +385,7 @@ node tools/probe.mjs island_world.html --do "hurtPL(40,'시험')" PL.hp
 
 - 잔 기복(`RELIEF`) 식을 바꾸면 `reliefT`(CPU) · `TPATCH_GLSL`(덧판 정점) · `gndTerrainFrag` 의 법선 셋을 같이. 땅을 새로 그리는 재질은 덧판 원 안 화소를 버리는 것도 같이(`terrDepthMat` · terrain).
 - 땅의 빛 — 램버트 조각 셰이더의 `SUN` · `IND` 두 줄이 바뀌면 조용히 옛 방식으로 돌아간다(`PIX` 거짓 · terrain). 둔덕 재질(`moundMat`)의 갈고리는 땅에선 다 0 이다.
+- 덩이 하나를 수직선으로 쏘는 것은 `cragRaySpan` 하나(덩이마다 세모 칸 `r.g` — **수직선 전용**: 다른 방향으로 쏘는 데 쓰지 말 것) · 벼랑 바위 걷기(`plCragKill`)는 걷는 덩이가 예전과 같아야 한다(시드 · 판 16 의 해시 — perf '섬 짓기 렉').
 - 큰 바위 꼴(`cragShape`)이나 덩이의 돌림·늘림을 바꾸면 메시(`cragMesh`)와 충돌(`cragIndex`·`cragSpan`)이 같은 값을 쓰는지 볼 것 · 비탈에 놓는 것은 묻거나 눕힌다(`groundSlope` · terrain).
 - 땅속 입구 굴길(함몰 입구 · 바닷가 굴)은 floorAt · eyeHit · walkable(UNDER.adHit) · 땅 셰이더 구멍(TERR_HOLE uUdA/B · 스물까지) · 덩이 걷기(plCragClear)가 같이 읽는다 — 굴길 꼴을 바꾸면 넷을 같이 · 판 11 땅속 바닥 깊이는 1.8 m 에서 멈춘다(underQ gF · 바닷가 굴 끝 방은 room.fy) · 시험 창(Electron)은 소리를 끄고(mute-audio) 보이지 않게.
 - 굴 입구 구멍 — 땅 셰이더(TERR_HOLE · `uUdA/B/C`)와 JS 거울 `underHoleAt`(96-underworld.js)은 같은 식(너비 굽이 · 솟는 바닥)이다 — 굴길 꼴(underQ 의 `o.ad`)을 바꾸면 셋을 같이. 땅속 방 벽 바위는 `c.walls`(underSites)가 정하고 `underWallAt` 이 몸이다 — 꾸밈을 새로 놓으면 그 속을 피할 것.

@@ -622,15 +622,33 @@ function plFallsClear(){
 }
 /* 점 [x, z, 바닥 f, 높이 h] 마다 그 높이 띠(f+0.3 ~ f+h+2)를 가로지르는 벼랑 바위 덩이와 몸 막기 원을 걷는다 — 굴길(plCragClear) · 폭포(plFallsClear)가 같이 쓴다 */
 function plCragKill(pts){
-  const T=CRAG.T, F_=CRAG.F, kill=new Set();
-  for(const [x,z] of pts){ const tx=Math.floor(x/T), tz=Math.floor(z/T);
-    for(let a=tz-1;a<=tz+1;a++) for(let b=tx-1;b<=tx+1;b++){ const t=CRAG.tiles.get((b+512)*1024+(a+512)); if(t&&!t.ixd) cragIndex(t); } }
-  for(const [x,z,f,h] of pts){ const n=cragSpan(x,z); for(let i=0;i<n;i++){ const sp=_cgS[i]; if(sp.t>f+0.3&&sp.b<f+h+2) kill.add(sp.r); } }
+  const T=CRAG.T, F_=CRAG.F, BK=CRAG.BK, kill=new Set();
+  /* 칸은 한 번씩만 건다(예전엔 점마다 아홉 칸을 물었다) */
+  const want=new Set();
+  for(const [x,z] of pts){ const tx=Math.floor(x/T), tz=Math.floor(z/T); for(let a=tz-1;a<=tz+1;a++) for(let b=tx-1;b<=tx+1;b++) want.add((b+512)*1024+(a+512)); }
+  for(const k of want){ const t=CRAG.tiles.get(k); if(t&&!t.ixd) cragIndex(t); }
+  /* 점마다 그 10 m 칸의 덩이 — 이미 걷을 덩이와, 둘레 공(1.75 × 가장 긴 반지름 — 꼴이 다 그 안에 든다)이 높이 띠에 안 닿는 덩이는
+     수직선을 쏘지 않고 넘긴다. 걷는 덩이는 예전(cragSpan 으로 모두 쏘기)과 한 개도 안 다르다(2026-11-25 · 섬 짓기 79 s 가운데 54 s 가 여기였다) */
+  for(const [x,z,f,h] of pts){
+    const L=CRAG.ix.get((Math.floor(x/BK)+4096)*8192+(Math.floor(z/BK)+4096)); if(!L) continue;
+    const y0=f+0.3, y1=f+h+2;
+    for(const r of L){
+      if(kill.has(r)) continue;
+      const br=Math.sqrt(r.br2); if(r.y+br<=y0||r.y-br>=y1) continue;
+      if(cragRaySpan(r,x,z)&&_crSp.hi>y0&&_crSp.lo<y1) kill.add(r);
+    }
+  }
   if(kill.size){ const byT=new Map(); for(const r of kill){ let a=byT.get(r.t); if(!a) byT.set(r.t,a=new Set()); a.add(r.o); }
     for(const [t,os] of byT){ const B=t.b, K=[]; for(let o=0;o<B.length;o+=F_){ if(os.has(o)) continue; for(let j=0;j<F_;j++) K.push(B[o+j]); } B.length=0; for(const v of K) B.push(v); }
     CRAG.ix.clear(); for(const t of CRAG.tiles.values()) t.ixd=false; }
-  /* 몸 막기 원도 굴길 자리 것은 걷는다 */
-  const C=CRAG.cols, K=[]; for(let i=0;i<C.length;i+=3){ const x=C[i], z=C[i+1]; if(pts.some(q=>(q[0]-x)*(q[0]-x)+(q[1]-z)*(q[1]-z)<(C[i+2]+2)*(C[i+2]+2))) continue; K.push(C[i],C[i+1],C[i+2]); }
+  /* 몸 막기 원도 굴길 자리 것은 걷는다 — 점을 16 m 칸에 담아 둘레 칸만 본다(예전엔 원마다 점을 다 훑었다 · 같은 결과) */
+  const C=CRAG.cols, K=[], PG=new Map(), PS=16;
+  for(const q of pts){ const k=(Math.floor(q[0]/PS)+4096)*8192+(Math.floor(q[1]/PS)+4096); let a=PG.get(k); if(!a) PG.set(k,a=[]); a.push(q); }
+  for(let i=0;i<C.length;i+=3){ const x=C[i], z=C[i+1], R=C[i+2]+2, R2=R*R; let hit=false;
+    const gx0=Math.floor((x-R)/PS), gx1=Math.floor((x+R)/PS), gz0=Math.floor((z-R)/PS), gz1=Math.floor((z+R)/PS);
+    for(let gz=gz0;gz<=gz1&&!hit;gz++) for(let gx=gx0;gx<=gx1&&!hit;gx++){ const a=PG.get((gx+4096)*8192+(gz+4096)); if(!a) continue;
+      for(const q of a) if((q[0]-x)*(q[0]-x)+(q[1]-z)*(q[1]-z)<R2){ hit=true; break; } }
+    if(!hit) K.push(C[i],C[i+1],C[i+2]); }
   C.length=0; for(const v of K) C.push(v);
   { const G=CRAG.cg; G.clear();                                                    // 16 m 칸 색인은 원의 차례 번호를 담는다 — 다시 건다(33-crags.js cragSites 와 같은 식)
     for(let i=0;i<C.length;i+=3){ const r=C[i+2], x0=Math.floor((C[i]-r)/16), x1=Math.floor((C[i]+r)/16), z0=Math.floor((C[i+1]-r)/16), z1=Math.floor((C[i+1]+r)/16);

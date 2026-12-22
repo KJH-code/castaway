@@ -324,13 +324,47 @@ function cragSpan(x,z){
   const L=CRAG.ix.get((Math.floor(x/CRAG.BK)+4096)*8192+(Math.floor(z/CRAG.BK)+4096)); if(!L) return 0;
   let n=0;
   for(const r of L){
-    const wx=x-r.x, wz=z-r.z; if(wx*wx+wz*wz>r.br2) continue;
+    if(!cragRaySpan(r,x,z)) continue;
+    const s=_cgS[n]||(_cgS[n]={b:0,t:0,sl:0,u:false,r:null}); s.b=_crSp.lo; s.t=_crSp.hi; s.sl=_crSp.sl; s.u=false; s.r=r; n++;
+  }
+  return n;
+}
+/* 덩이 r 의 세모 칸 — 수직선 방향 d(덩이 좌표)에 수직인 판에 꼭짓점을 비추고 8×8 칸에 세모 번호(차례대로)를 담는다.
+   세모의 비친 상자를 0.01 넓혀 담는다(쏘기의 너그러움 1e-4 보다 훨씬 크다 — 맞을 수 있는 세모는 빠지지 않는다) */
+function cragRayGrid(r,dx,dy,dz){
+  const P=r.sh.pos, I=r.sh.idx, L=Math.hypot(dx,dy,dz)||1, nx=dx/L, ny=dy/L, nz=dz/L;
+  let ax=1, ay=0, az=0; if(Math.abs(nx)>0.6){ ax=0; ay=1; }
+  let ux=ny*az-nz*ay, uy=nz*ax-nx*az, uz=nx*ay-ny*ax; const ul=Math.hypot(ux,uy,uz); ux/=ul; uy/=ul; uz/=ul;
+  const vx=ny*uz-nz*uy, vy=nz*ux-nx*uz, vz=nx*uy-ny*ux;
+  const nv=P.length/3, pu=new Float64Array(nv), pv=new Float64Array(nv); let u0=1e9, u1=-1e9, v0=1e9, v1=-1e9;
+  for(let i=0;i<nv;i++){ const x=P[i*3], y=P[i*3+1], z=P[i*3+2]; pu[i]=x*ux+y*uy+z*uz; pv[i]=x*vx+y*vy+z*vz;
+    if(pu[i]<u0) u0=pu[i]; if(pu[i]>u1) u1=pu[i]; if(pv[i]<v0) v0=pv[i]; if(pv[i]>v1) v1=pv[i]; }
+  const E=0.01, N=8; u0-=E; v0-=E; const cs=Math.max(u1+E-u0,v1+E-v0)/N+1e-9;
+  const tmp=Array.from({length:N*N},()=>[]);
+  for(let q=0;q<I.length;q+=3){
+    const A=I[q], B=I[q+1], C=I[q+2];
+    const a0=Math.floor((Math.min(pu[A],pu[B],pu[C])-E-u0)/cs), a1=Math.floor((Math.max(pu[A],pu[B],pu[C])+E-u0)/cs);
+    const b0=Math.floor((Math.min(pv[A],pv[B],pv[C])-E-v0)/cs), b1=Math.floor((Math.max(pv[A],pv[B],pv[C])+E-v0)/cs);
+    for(let b=Math.max(0,b0);b<=Math.min(N-1,b1);b++) for(let a=Math.max(0,a0);a<=Math.min(N-1,a1);a++) tmp[b*N+a].push(q);
+  }
+  return {ux,uy,uz,vx,vy,vz,u0,v0,cs,n:N,cells:tmp.map(a=>Int32Array.from(a))};
+}
+/* 덩이 하나를 수직선 (x,z) 가 지나는 구간 — 있으면 _crSp 에 {lo, hi, sl} 을 담고 true(cragSpan · plCragKill 이 같이 쓴다) */
+const _crSp={lo:0,hi:0,sl:0};
+function cragRaySpan(r,x,z){
+  const wx=x-r.x, wz=z-r.z; if(wx*wx+wz*wz>r.br2) return false;
     const m=r.m, wy=-r.y;                                 // 선의 한 점(세계 높이 0)과 방향(위)을 덩이 좌표로 — 돌림을 되돌리고 반지름으로 나눈다
     const ox=(m[0]*wx+m[1]*wy+m[2]*wz)/r.rx, oy=(m[3]*wx+m[4]*wy+m[5]*wz)/r.ry, oz=(m[6]*wx+m[7]*wy+m[8]*wz)/r.rz;
     const dx=m[1]/r.rx, dy=m[4]/r.ry, dz=m[7]/r.rz;
-    { const dd=dx*dx+dy*dy+dz*dz, od=ox*dx+oy*dy+oz*dz, c2=ox*ox+oy*oy+oz*oz-od*od/dd; if(c2>3.1) continue; }   // 단위 꼴(반지름 1.76 안 — 상자 [−1,1]³ 의 모서리까지)을 스치지도 않는다
+    { const dd=dx*dx+dy*dy+dz*dz, od=ox*dx+oy*dy+oz*dz, c2=ox*ox+oy*oy+oz*oz-od*od/dd; if(c2>3.1) return false; }   // 단위 꼴(반지름 1.76 안 — 상자 [−1,1]³ 의 모서리까지)을 스치지도 않는다
     const P=r.sh.pos, I=r.sh.idx; let lo=1e9, hi=-1e9, hn=1;
-    for(let q=0;q<I.length;q+=3){
+    /* 이 덩이에서 수직선은 늘 같은 방향(d)이다 — 세모를 d 에 수직인 판에 비춘 칸(cragRayGrid)에 담아 두고, 선이 지나는 칸의 세모만 쏜다.
+       같은 세모를 같은 차례로 쏘므로 결과는 다 쏠 때와 한 비트도 같다(2026-11-25 · 섬 짓기의 폭포 길 걷기 15 s) */
+    const G=r.g||(r.g=cragRayGrid(r,dx,dy,dz));
+    const cu=Math.floor((ox*G.ux+oy*G.uy+oz*G.uz-G.u0)/G.cs), cv=Math.floor((ox*G.vx+oy*G.vy+oz*G.vz-G.v0)/G.cs);
+    if(cu<0||cv<0||cu>=G.n||cv>=G.n) return false;
+    const CL=G.cells[cv*G.n+cu];
+    for(let k=0;k<CL.length;k++){ const q=CL[k];
       const a=I[q]*3, b=I[q+1]*3, c=I[q+2]*3;
       const e1x=P[b]-P[a], e1y=P[b+1]-P[a+1], e1z=P[b+2]-P[a+2], e2x=P[c]-P[a], e2y=P[c+1]-P[a+1], e2z=P[c+2]-P[a+2];
       const px=dy*e2z-dz*e2y, py=dz*e2x-dx*e2z, pz=dx*e2y-dy*e2x, det=e1x*px+e1y*py+e1z*pz;
@@ -345,9 +379,8 @@ function cragSpan(x,z){
         hn=Math.abs(wyn)/l; }
     }
     if(hi>-1e8&&hi-lo<0.05) lo=Math.min(lo,r.y-r.ry);   // 한 면만 맞았다 — 밑면이 열린 꼴(Meshy 모형 · 줄이며 생긴 틈). 예전엔 구간이 없다고 쳐 사람이 바위를 뚫고 지나갔다(2026-11-05 사용자 지적)
-    if(hi>lo){ const s=_cgS[n]||(_cgS[n]={b:0,t:0,sl:0,u:false,r:null}); s.b=lo; s.t=hi; s.sl=Math.sqrt(Math.max(0,1-hn*hn))/Math.max(hn,0.02); s.u=false; s.r=r; n++; }
-  }
-  return n;
+  if(!(hi>lo)) return false;
+  _crSp.lo=lo; _crSp.hi=hi; _crSp.sl=Math.sqrt(Math.max(0,1-hn*hn))/Math.max(hn,0.02); return true;
 }
 /* 딛는 높이 — g: 그 자리의 땅. fromY: 발 높이(안 주면 가장 높은 단단한 면) */
 function cragFloor(x,z,fromY,g){
