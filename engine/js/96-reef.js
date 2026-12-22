@@ -198,10 +198,16 @@ function reefScatter(){
     if(d<20) SEA.picks.push({kind:k,x:wx,y,z:wz,key,r:k==='gclam'?0.45:k==='shell'?0.42:k==='sponge'?0.24:0.18});
   }
   for(const k in cnt) if(!['jelly','octopus','squid','cuttle','turtle'].includes(k)){ M[k].count=cnt[k]; M[k].instanceMatrix.needsUpdate=true; }
-  /* 떠다니는 것 — 그 둘레에 새로 푼다(주운 것은 이틀 동안 안 나온다) */
-  REEF.drift.length=0;
-  const spawn=(kind,n,ok,mk)=>{ for(let i=0,tries=0;i<n&&tries<n*6;tries++){ const a=Math.random()*6.283, r=8+Math.random()*30, x=px+Math.cos(a)*r, z=pz+Math.sin(a)*r, dep=seaDepthAt(x,z);
+  /* 떠다니는 것 — **이미 있는 것은 그대로 두고 모자란 만큼만 푼다**. 예전엔 바닥을 다시 깔 때(6 m 움직일 때)마다 통째로 새로 뽑아
+     (8 m 밖에) 다가가던 문어 · 오징어가 닿기 전에 사라졌다. 50 m 넘게 멀어진 것 · 주운 것 · 섬이 바뀐 것은 버린다(주운 것은 이틀 동안 안 나온다).
+     처음 깔 때는 8 m 밖부터 · 채워 넣을 때는 22 m 밖에(눈앞에 갑자기 안 생기게) */
+  if(REEF.seed!==SEA.seed){ REEF.seed=SEA.seed; REEF.drift.length=0; }
+  REEF.drift=REEF.drift.filter(D=>!D.gone&&Math.hypot(D.x-px,D.z-pz)<50&&!(SEA.taken.has(D.key)&&gameHours-SEA.taken.get(D.key)<SEA_REGROW));
+  const rMin=REEF.drift.length?22:8;
+  const spawn=(kind,n,ok,mk)=>{ let i=0; for(const D of REEF.drift) if(D.kind===kind) i++;
+    for(let tries=0, max=(n-i)*6;i<n&&tries<max;tries++){ const a=Math.random()*6.283, r=rMin+Math.random()*(38-rMin), x=px+Math.cos(a)*r, z=pz+Math.sin(a)*r, dep=seaDepthAt(x,z);
       if(!ok(x,z,dep)) continue; const key='D'+kind+Math.round(x/9)+','+Math.round(z/9); if(SEA.taken.has(key)&&gameHours-SEA.taken.get(key)<SEA_REGROW) continue;
+      if(REEF.drift.some(D=>D.key===key)) continue;                    // 같은 열쇠 둘이면 하나를 주울 때 둘 다 사라진다
       REEF.drift.push(Object.assign({kind,key,x,z,dep,y:-dep*0.5,ph:Math.random()*6.283,a:Math.random()*6.283},mk?mk(x,z,dep):{})); i++; } };
   spawn('jelly',10,(x,z,d)=>d>2.5);
   spawn('octopus',3,(x,z,d)=>seaIsReef(x,z,d));

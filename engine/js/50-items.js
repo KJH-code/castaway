@@ -1286,7 +1286,7 @@ function findHarvestTarget(){
      (풀은 빈손 채집이라 도끼로는 아무것도 안 했다) 줄기를 못 베었다. 곡괭이와 광석도 같다 */
   const e=equippedTool(), W=e?(ITEMS[e.id].tool||{}):{};
   const fit=p=>(W.axe&&CHOP[p.k]&&p.logs>0)||(W.pick&&MINE[p.k]&&p.ore>0);
-  let best=null, bs=2.8;
+  let best=null, bs=1e9;
   /* **겨눈 것만**(사용자 요청: 조준점이 겨우 스치거나 아무것도 없는데 채집 안내가 뜬다) — 예전엔 2.8 m 안 · 수평으로 ±60° 안이면
      다 후보였다. 이제 눈에서 보는 쪽으로 뻗은 선(고개 숙임까지)이 **그 물건의 꼴(타원체)을 지나야** 한다. 나무는 줄기(굵기 + 15 cm ·
      밑동에서 줄기 높이까지)를 지나야 한다. 거리(선을 따라) 2.8 m 안 */
@@ -1303,7 +1303,7 @@ function findHarvestTarget(){
     if(!p.felled&&(p.ore|0)<=0&&(p.br|0)<=0&&(p.logs|0)<=0) return;
     const dx=p.x-PL.pos.x, dz=p.z-PL.pos.z;
     if(dx*dx+dz*dz>16) return;
-    let t;
+    let t, reach=2.8;
     if(p.k==='oak'||p.k==='fir'){                       // 줄기 — 수평으로 줄기 원을 지나고, 그 자리의 높이가 밑동~줄기 높이 안
       const tr=(p.k==='oak'?0.46:0.40)*p.s+0.15, hx=-Math.sin(PL.yaw), hz=-Math.cos(PL.yaw), ox=p.x-ex, oz=p.z-ez, th=ox*hx+oz*hz;
       const px2=ox-hx*th, pz2=oz-hz*th; if(th<0.1||px2*px2+pz2*pz2>tr*tr) return;
@@ -1314,8 +1314,10 @@ function findHarvestTarget(){
       const flat=PROP_FLAT[p.k], soft=PROP_SOFT[p.k], r=Math.max(soft?0.35:0.18,(PROP_FOOT[p.k]||0.3)*p.s*(flat?0.85:soft?1.4:0.8));
       const rv=flat?0.35:soft?0.65:r*0.7, cy=p.y+(flat?0.05:soft?0.35:rv*0.6);
       t=ray(p.x,cy,p.z,r,rv);
+      /* 큰 바위 — 거리는 가운데까지 재는데 몸은 바위 겉에서 막힌다(rockSolid). 반지름 1.6 m 넘는 몫만큼 더 닿는다 — 안 그러면 가장 큰 화강암 · 석회암은 어느 쪽에서도 안 캐졌다 */
+      if(!flat&&!soft) reach+=Math.max(0,r-1.6);
     }
-    if(t<0||t>2.8) return;
+    if(t<0||t>reach) return;
     if(sightBlocked(ex,ey,ez,vx,vy,vz,t)) return;                                   // 벽 · 천장 · 땅 너머(2026-11-08 사용자 사진 — 굴 벽 속 광석이 캐졌다)
     const sc=t-(fit(p)?1.2:0);
     if(sc<bs){ bs=sc; best=p; }
