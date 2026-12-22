@@ -1293,7 +1293,7 @@ const WATER_U={uTime:{value:0}, uSunDir:{value:new THREE.Vector3(0,1,0)},
   uSunCol:{value:new THREE.Color(1,1,1)}, uAmb:{value:new THREE.Color(0.3,0.35,0.4)},
   uSkyZ:{value:new THREE.Color(0.3,0.5,0.9)}, uSkyH:{value:new THREE.Color(0.7,0.8,0.9)},
   uElev:{value:null}, uGrid:{value:new THREE.Vector2(768,2.5)}, uBedB:{value:null},
-  uFoam:{value:null}, uLakeY:{value:-1e4}, uRapK:{value:0}};   // uRapK — 판 15: 가파른 강물(급류)의 흰 물을 더 일찍(기울기 0.3 부터)   // uLakeY — 층층 대지 섬의 호수 수면(그 높이의 물은 호수 빛깔 · buildWater) · uFoam — 바다 거품의 결(96-foam.js foamTex)
+  uFoam:{value:null}, uRockD:{value:null}, uRockN:{value:0}, uLakeY:{value:-1e4}, uRapK:{value:0}};   // uRapK — 판 15: 가파른 강물(급류)의 흰 물을 더 일찍(기울기 0.3 부터)   // uLakeY — 층층 대지 섬의 호수 수면(그 높이의 물은 호수 빛깔 · buildWater) · uFoam — 바다 거품의 결(96-foam.js foamTex)
 function waterMat(river){
   /* 램버트로 세우는 까닭은 오직 그림자다 — 조명은 아래에서 손수 센다. 램버트여야 그림자 지도
      유니폼이 붙고 `envPatch` 가 구름 그림자(`cloudSh`)를 얹는다. 예전엔 MeshBasic 이라 물에
@@ -1347,6 +1347,8 @@ uniform sampler2D uBedB;
 uniform sampler2D uNz;
 uniform vec2 uGrid;
 uniform sampler2D uFoam;
+uniform sampler2D uRockD;
+uniform float uRockN;
 varying float vRise;
 varying vec3 vWW;
 varying vec3 vVD;
@@ -1356,6 +1358,9 @@ float elev1(vec2 g){ vec4 t=texture2D(uElev,(g+0.5)/uGrid.x); return (t.r*255.0*
 // 16비트를 나눠 담았으니 텍스처 보간은 못 쓴다 — 네 점을 직접 섞는다
 float elevAt(vec2 xz){ vec2 g=xz/uGrid.y+uGrid.x*0.5; vec2 i=floor(g), f=g-i;
   return mix(mix(elev1(i),elev1(i+vec2(1,0)),f.x),mix(elev1(i+vec2(0,1)),elev1(i+vec2(1,1)),f.x),f.y); }
+/* 물에 선 바위의 물가까지 m — 격자점 하나. 그 바위가 든 작은 칸의 가운데가 가까우면 촘촘한 꼴의 물가(r), 멀면 성긴 꼴의 물가(g) — 33-crags.js updateCrags 와 같은 거리 */
+float rockAt(vec2 i){ vec4 t=texture2D(uRockD,(i+0.5)/(uGrid.x*2.0)); vec2 oc=(i*0.5-uGrid.x*0.5)*uGrid.y+(t.ba*255.0-128.0)*2.0;
+  return (distance(oc,uPC)<uRockN?t.r:t.g)*25.5-8.0; }
 /* **물 밑 바닥 = 그려진 땅**(2026-11-04 — 물가의 거품 띠 · 얕은 물이 땅과 따로 놀았다): 덧판 안(uPR)이고 매끈한 땅(uSm)이면 덧판과 같은
    캣멀-롬 면(10-worldgen.js hSmooth), 그 밖은 본 땅의 세모 면(uTri) · 옛 섬은 쌍선형. 그래서 알파 · 거품이 실제로 물과 땅이 만나는 금을 따른다 */
 float wcr(float a,float b,float c,float d,float t){ return b+0.5*t*(c-a+t*(2.0*a-5.0*b+4.0*c-d+t*(3.0*(b-c)+d-a))); }
@@ -1547,7 +1552,11 @@ float plumeAt(vec2 xz){ vec2 g=xz/uGrid.y+uGrid.x*0.5; vec2 i=floor(g), f=g-i;
         fa=max(fringe*0.55,rapid*smoothstep(0.50,0.72,streak)*smoothstep(0.04,0.20,d))*0.8;
       }else{
         float Db=max(0.0,-bed);                                           // 고요한 물의 깊이(오르내리는 수면을 뺀 것)
-        if((Db<2.4||bB.r*64.0-60.0>-10.0||bB.b<0.25)&&reach>0.0){             // 얕은 물 · 뭍이나 시스택 곁(흐린 바닥이 얕다 · 기둥이 6 m 안)만 — 먼바다는 안 센다
+        float rk;                                                              // 물에 선 바위(시스택 · 기둥 · 벼랑의 큰 바위)의 물가까지 m(seaRockField)
+        { vec2 rg=(vWW.xz/uGrid.y+uGrid.x*0.5)*2.0; vec4 a=texture2D(uRockD,(rg+0.5)/(uGrid.x*2.0)); rk=min(a.r,a.g)*25.5-8.0;
+          if(rk<10.0){ vec2 i=floor(rg), f=rg-i;                               // 바위 곁만 — 네 점마다 제 꼴을 고른 뒤 섞는다(고른 뒤 안 섞으면 칸 모서리를 따라 거품이 네모나게 잘린다)
+            rk=mix(mix(rockAt(i),rockAt(i+vec2(1,0)),f.x),mix(rockAt(i+vec2(0,1)),rockAt(i+vec2(1,1)),f.x),f.y); } }
+        if((Db<2.4||bB.r*64.0-60.0>-10.0||rk<7.0)&&reach>0.0){                 // 얕은 물 · 뭍이나 바위 곁(흐린 바닥이 얕다 · 바위가 7 m 안)만 — 먼바다는 안 센다
           vec2 tb=vec2(1.0/uGrid.x,0.0);
           vec2 gB=vec2(texture2D(uBedB,ubB+tb.xy).r-texture2D(uBedB,ubB-tb.xy).r,texture2D(uBedB,ubB+tb.yx).r-texture2D(uBedB,ubB-tb.yx).r)*(32.0/uGrid.y);
           float gl=length(gB); vec2 sh=gB/max(gl,1e-4), al=vec2(-sh.y,sh.x);   // 뭍 쪽(흐린 바닥이 오르는 쪽) · 바닷가를 따라
@@ -1563,8 +1572,9 @@ float plumeAt(vec2 xz){ vec2 g=xz/uGrid.y+uGrid.x*0.5; vec2 i=floor(g), f=g-i;
           /* ④ 벼랑 밑 — 깊은 물에 곧게 선 바위(바다 벼랑 · 시스택)에 물결이 부딪혀 이는 흰 물(뭍 쪽 2.5 m · 6 m 안에 수면 위로 솟은 땅 · 기둥) · 물이 오를 때 짙다.
              땅의 벽은 흐린 바닥이 가파른 데(gl > 0.12 — 완만한 모래 턱은 0.03~0.06)에서만 잰다 */
           float cW=0.0, wW=smoothstep(1.4,2.6,Db);
-          if(wW>0.0&&(gl>0.12||bB.b<0.25)){ float e1=elevAt(vWW.xz+sh*2.5), e2=elevAt(vWW.xz+sh*6.0), rk=bB.b*25.5;   // 땅의 벽 · 물에 선 시스택 · 기둥(seaRockDist)
-            cW=max(max(smoothstep(vWW.y-0.6,vWW.y+0.6,e1)*0.75,smoothstep(vWW.y-0.6,vWW.y+0.6,e2)*0.32),smoothstep(4.0,0.6,rk)*0.62)*(0.45+0.55*up)*wW; }
+          if(wW>0.0&&gl>0.12){ float e1=elevAt(vWW.xz+sh*2.5), e2=elevAt(vWW.xz+sh*6.0);              // 땅의 벽
+            cW=max(smoothstep(vWW.y-0.6,vWW.y+0.6,e1)*0.75,smoothstep(vWW.y-0.6,vWW.y+0.6,e2)*0.32)*(0.45+0.55*up)*wW; }
+          if(rk<7.0) cW=max(cW,max(smoothstep(4.0,0.9,rk)*0.80,smoothstep(7.0,2.0,rk)*0.38)*(0.45+0.55*up)*smoothstep(0.25,0.9,Db));   // 물에 선 바위 — 발치는 짙게 · 7 m 까지 성긴 레이스
           float cov0=max(max(cS,cB),max(cR,cW));
           if(cov0>0.015){                                                                                 // 덮을 것이 있을 때만 결을 읽는다(모래 턱의 대부분은 0)
             /* 결이 물머리를 따라 움직인다 — 부서지는 띠 안에서는 띠와 같이(한 주기에 7 m), 물가에서는 물가와 같이(수면 높이 ÷ 비탈) */
@@ -1650,16 +1660,71 @@ function seaReachMask(){
     for(let dz=-1;dz<=1&&!M[i];dz++) for(let dx=-1;dx<=1;dx++){ const xx=x+dx, zz=z+dz; if(xx>=0&&zz>=0&&xx<N&&zz<N&&D[zz*N+xx]<1e9){ M[i]=255; break; } } }
   return M;
 }
-/* 물에 선 바위(바닷가 시스택 · 주상절리 기둥 — COAST.cols 의 원)까지의 거리 — 칸 가운데에서 잰 m × 10(25.5 m 에서 자름 · uBedB 의 B 칸 · 직선 보간).
-   물 셰이더가 시스택 밑동에 부딪히는 흰 물을 칠한다(땅의 벽은 땅 높이로 따로 안다). 벼랑의 큰 바위 · 벼랑 모형(CRAG)은 넣지 않는다 —
-   몸 막기 원은 그려진 꼴 속에 들고, 둘러싼 상자는 모형(반쯤 묻힌 대지 모형은 210 m 남짓)보다 훨씬 넓어 먼바다에 곧은 거품 띠가 섰다 */
-function seaRockDist(){
-  const D=new Float32Array(N*N).fill(25.5), out=new Uint8Array(N*N), inv=1/CELL;
-  const put=(x,z,r)=>{ const R=r+26, x0=Math.max(0,Math.floor((x-R)*inv+N/2)), x1=Math.min(N-1,Math.ceil((x+R)*inv+N/2)), z0=Math.max(0,Math.floor((z-R)*inv+N/2)), z1=Math.min(N-1,Math.ceil((z+R)*inv+N/2));
-    for(let gz=z0;gz<=z1;gz++) for(let gx=x0;gx<=x1;gx++){ const d=Math.hypot((gx-N/2)*CELL-x,(gz-N/2)*CELL-z)-r, i=gz*N+gx; if(d<D[i]) D[i]=d<0?0:d; } };
-  if(typeof COAST!=='undefined') for(const c of COAST.cols) if(c.t===undefined||c.t>0.3) put(c.x,c.z,c.r);
-  for(let i=0;i<N*N;i++) out[i]=Math.round(D[i]*10);
-  return out;
+/* **물에 선 바위의 물가까지의 거리**(2026-12-22 — 벼랑 밑에 흰 물이 거의 없었다) — 바닷가 기둥(COAST.cols 의 원)과 벼랑의 큰 바위(33-crags.js CRAG — 덩이 4,884 가운데
+   833 이 바다에 선다). 큰 바위는 몸 막기 원이 그려진 꼴 속에 들고 둘러싼 상자는 모형보다 훨씬 넓어, **그려진 세모를 해수면(y 0)에서 자른 금**으로 잰다.
+   부호 있는 거리(바깥 + · 바위 속 −)를 SEA_ROCK_SC 배 촘촘한 격자(칸 5.3 m)에 담는다 — 직선 보간이 금 위에서 0 이 되게(부호가 없으면 두 칸 사이의 금이 3~7 m 로 읽힌다).
+   바위 속인지는 칸에서 위로 쏜 선이 만나는 면의 방향을 더해(밖을 보는 면 +1 · 들어가는 면 −1) 가린다 — 밑이 열린 모형도 된다.
+   **덩이는 단계마다 꼴이 다르다**(촘촘한 꼴 ↔ 성긴 꼴의 물가가 10 m 까지 어긋난다 · 덩이 반지름이 110 m 까지라 26 m 앞의 벽도 성긴 꼴이다) → 두 꼴을 따로 재어
+   R 촘촘 · G 성긴 꼴, B · A 에 그 덩이가 든 작은 칸(CRAG.S)의 가운데까지(2 m 눈금)를 담고, 물 셰이더가 updateCrags 와 같은 거리로 고른다(uRockN).
+   그리는 쪽만 — 섬 · 몸 · 저장은 그대로 */
+const SEA_ROCK_SC=2, SEA_ROCK_R=12, SEA_ROCK_IN=8;
+const SEA_ROCK={tex:null, none:null, n:0, cut:0, ms:0, max:0};
+async function seaRockField(){
+  const T0=performance.now(), n=N*SEA_ROCK_SC, c=CELL/SEA_ROCK_SC, H=n/2, R=SEA_ROCK_R, gi=v=>v/c+H;
+  const D=[new Float32Array(n*n).fill(R),new Float32Array(n*n).fill(R)], own=new Float32Array(n*n).fill(R), px=new Uint8Array(n*n*4);      // [촘촘 · 성긴] · 가장 가까운 덩이까지
+  const lo=v=>Math.max(0,Math.ceil(v)), hi=v=>Math.min(n-1,Math.floor(v));
+  SEA_ROCK.n=SEA_ROCK.cut=SEA_ROCK.max=0;
+  if(typeof COAST!=='undefined') for(const q of COAST.cols){ if(q.t!==undefined&&q.t<=0.3) continue; const r=q.r+R;
+    for(let gz=lo(gi(q.z-r));gz<=hi(gi(q.z+r));gz++) for(let gx=lo(gi(q.x-r));gx<=hi(gi(q.x+r));gx++){ const d=Math.hypot((gx-H)*c-q.x,(gz-H)*c-q.z)-q.r, i=gz*n+gx; if(d<D[0][i]) D[0][i]=d; if(d<D[1][i]) D[1][i]=d; } }
+  /* 물에 닿나 — 덩이의 발자리에 바다 바닥이 있나(격자점마다) */
+  const wet=(x0,x1,z0,z1)=>{ const g=v=>Math.round(clamp(v/CELL+N/2,0,N-1)); for(let z=g(z0);z<=g(z1);z++) for(let x=g(x0);x<=g(x1);x++) if(F.elev[z*N+x]<-0.15) return true; return false; };
+  const side=(ax,az,bx,bz,px,pz)=>(az>pz)!==(bz>pz)&&px<(bx-ax)*(pz-az)/(bz-az)+ax;
+  const M=new THREE.Matrix4(), Q=new THREE.Quaternion(), E=new THREE.Euler(), P=[0,0,0,0], S=CRAG.tiles.size?cragShapes():null, F_=CRAG.F;
+  let t1=performance.now();
+  for(const t of CRAG.tiles.values()){ const B=t.b; for(let o=0;o<B.length;o+=F_){
+    const X=B[o], Y=B[o+1], Z=B[o+2], rx=B[o+3], ry=B[o+4], rz=B[o+5], br=Math.max(rx,ry,rz)*1.75;
+    if(Y-br>0||Y+br<0) continue;
+    if(performance.now()-t1>10){ SEA_ROCK.max=Math.max(SEA_ROCK.max,performance.now()-t1); await breathe(); t1=performance.now(); }        // 짓는 동안 화면이 멎지 않게 나눠 잰다
+    E.set(B[o+6],B[o+7],B[o+8]); M.makeRotationFromQuaternion(Q.setFromEuler(E)); const e=M.elements;
+    const ox=(Math.floor(X/CRAG.S)+0.5)*CRAG.S, oz=(Math.floor(Z/CRAG.S)+0.5)*CRAG.S;       // 덩이가 든 작은 칸의 가운데(cragSubs)
+    for(let lod=0;lod<2;lod++){
+      const sh=S[B[o+9]][B[o+10]][lod?0:1], sp=sh.pos, si=sh.idx, nv=sp.length/3, V=new Float32Array(nv*3);
+      let x0=1e9, x1=-1e9, y0=1e9, y1=-1e9, z0=1e9, z1=-1e9;
+      for(let a=0;a<nv*3;a+=3){ const x=sp[a]*rx, y=sp[a+1]*ry, z=sp[a+2]*rz, wx=e[0]*x+e[4]*y+e[8]*z+X, wy=e[1]*x+e[5]*y+e[9]*z+Y, wz=e[2]*x+e[6]*y+e[10]*z+Z;
+        V[a]=wx; V[a+1]=wy; V[a+2]=wz; if(wx<x0) x0=wx; if(wx>x1) x1=wx; if(wy<y0) y0=wy; if(wy>y1) y1=wy; if(wz<z0) z0=wz; if(wz>z1) z1=wz; }
+      if(y0>=0||y1<=0||!wet(x0,x1,z0,z1)) continue;
+      SEA_ROCK.n+=1-lod;
+      const gx0=lo(gi(x0-R)), gx1=hi(gi(x1+R)), gz0=lo(gi(z0-R)), gz1=hi(gi(z1+R)), w=gx1-gx0+1, h=gz1-gz0+1; if(w<1||h<1) continue;
+      const L=new Float32Array(w*h).fill(R*R), I=new Int16Array(w*h);                      // 금까지의 거리² · 위로 쏜 선의 셈
+      for(let q=0;q<si.length;q+=3){ const a=si[q]*3, b=si[q+1]*3, d=si[q+2]*3, ya=V[a+1], yb=V[b+1], yd=V[d+1];
+        if(ya<=0&&yb<=0&&yd<=0) continue;
+        const ax=V[a], az=V[a+2], bx=V[b], bz=V[b+2], dx=V[d], dz=V[d+2], ar=(bx-ax)*(dz-az)-(bz-az)*(dx-ax);
+        if(ar!==0) for(let gz=lo(gi(Math.min(az,bz,dz))), ge=hi(gi(Math.max(az,bz,dz)));gz<=ge;gz++) for(let gx=lo(gi(Math.min(ax,bx,dx))), gf=hi(gi(Math.max(ax,bx,dx)));gx<=gf;gx++){
+          const qx=(gx-H)*c, qz=(gz-H)*c;
+          if((side(ax,az,bx,bz,qx,qz)!==side(bx,bz,dx,dz,qx,qz))===side(dx,dz,ax,az,qx,qz)) continue;       // 세 변을 홀수 번 지나야 안이다(이웃 세모와 겹쳐 세지 않는다)
+          const u=((qx-ax)*(dz-az)-(qz-az)*(dx-ax))/ar, v=((bx-ax)*(qz-az)-(bz-az)*(qx-ax))/ar;
+          if(ya+(yb-ya)*u+(yd-ya)*v>0) I[(gz-gz0)*w+gx-gx0]+=ar<0?1:-1; }
+        if(ya>0&&yb>0&&yd>0) continue;
+        let k=0; for(let j=0;j<3;j++){ const m=j===0?a:j===1?b:d, r=j===0?b:j===1?d:a, p=V[m+1], s=V[r+1]; if((p>0)!==(s>0)&&k<4){ const f=p/(p-s); P[k++]=V[m]+(V[r]-V[m])*f; P[k++]=V[m+2]+(V[r+2]-V[m+2])*f; } }
+        if(k<4) continue;
+        SEA_ROCK.cut++;
+        const sx=P[0], sz=P[1], ux=P[2]-sx, uz=P[3]-sz, l2=ux*ux+uz*uz;
+        for(let gz=lo(gi(Math.min(sz,P[3])-R)), ge=hi(gi(Math.max(sz,P[3])+R));gz<=ge;gz++) for(let gx=lo(gi(Math.min(sx,P[2])-R)), gf=hi(gi(Math.max(sx,P[2])+R));gx<=gf;gx++){
+          const px=(gx-H)*c-sx, pz=(gz-H)*c-sz, f=l2>0?clamp((px*ux+pz*uz)/l2,0,1):0, qx=px-ux*f, qz=pz-uz*f, d2=qx*qx+qz*qz, i=(gz-gz0)*w+gx-gx0; if(d2<L[i]) L[i]=d2; } }
+      const G=D[lod];
+      for(let gz=0;gz<h;gz++) for(let gx=0;gx<w;gx++){ const i=gz*w+gx, r=Math.sqrt(L[i]), d=I[i]>0?-r:r, j=(gz+gz0)*n+gx+gx0;
+        if(d<G[j]) G[j]=d;
+        if(d<own[j]){ own[j]=d; px[j*4+2]=Math.round(clamp((ox-(gx+gx0-H)*c)/2+128,0,255)); px[j*4+3]=Math.round(clamp((oz-(gz+gz0-H)*c)/2+128,0,255)); } } } } }
+  for(let i=0;i<n*n;i++){ px[i*4]=Math.round(clamp((D[0][i]+SEA_ROCK_IN)*10,0,255)); px[i*4+1]=Math.round(clamp((D[1][i]+SEA_ROCK_IN)*10,0,255)); }
+  if(SEA_ROCK.tex) SEA_ROCK.tex.dispose();
+  const tx=SEA_ROCK.tex=new THREE.DataTexture(px,n,n,THREE.RGBAFormat,THREE.UnsignedByteType);
+  tx.magFilter=tx.minFilter=THREE.LinearFilter; tx.needsUpdate=true;
+  WATER_U.uRockD.value=tx; WATER_U.uRockN.value=CRAG.MID+CRAG.S*0.71; SEA_ROCK.ms=performance.now()-T0;
+}
+/* 재기 전 · 재는 동안의 값 — 어디나 멀다(빈 텍스처는 0 = 바위 속으로 읽혀 온 바다가 흰 물이 된다) */
+function seaRockNone(){
+  if(!SEA_ROCK.none){ SEA_ROCK.none=new THREE.DataTexture(new Uint8Array([255,255,128,128]),1,1,THREE.RGBAFormat,THREE.UnsignedByteType); SEA_ROCK.none.needsUpdate=true; }
+  WATER_U.uRockD.value=SEA_ROCK.none;
 }
 function buildBedBlur(){
   const r=Math.max(1,Math.round(BED_BLUR/CELL)), a=new Float32Array(N*N), b=new Float32Array(N*N);
@@ -1671,8 +1736,8 @@ function buildBedBlur(){
         const add=k+r+1, rem=k-r; if(add<N){ sum+=at(add); n++; } if(rem>=0){ sum-=at(rem); n--; } } } };
   for(let pass=0;pass<2;pass++){ box(a,b,true); box(b,a,false); }
   const px=new Uint8Array(N*N*4);
-  const M=seaReachMask(), K=seaRockDist();                   // G 바닷물이 닿는 데(seaReachMask) · B 물에 선 시스택 · 기둥까지의 거리(seaRockDist)
-  for(let i=0;i<N*N;i++){ px[i*4]=Math.round(clamp((a[i]+60)/64,0,1)*255); px[i*4+1]=M[i]; px[i*4+2]=K[i]; px[i*4+3]=255; }
+  const M=seaReachMask();                                    // G 바닷물이 닿는 데(seaReachMask) · B 는 비었다(물에 선 바위는 제 텍스처 uRockD — seaRockField)
+  for(let i=0;i<N*N;i++){ px[i*4]=Math.round(clamp((a[i]+60)/64,0,1)*255); px[i*4+1]=M[i]; px[i*4+3]=255; }
   if(bedBlurTex) bedBlurTex.dispose();
   bedBlurTex=new THREE.DataTexture(px,N,N,THREE.RGBAFormat,THREE.UnsignedByteType);
   bedBlurTex.magFilter=bedBlurTex.minFilter=THREE.LinearFilter; bedBlurTex.needsUpdate=true;
@@ -1737,7 +1802,7 @@ function buildWater(){
     scene.add(ocean);
   }
   buildWaterElev();
-  buildBedBlur();
+  buildBedBlur(); seaRockNone();
   if(!WATER_U.uFoam.value&&typeof foamTex==='function') WATER_U.uFoam.value=foamTex();   // 바다 거품의 결(96-foam.js) — 섬을 처음 지을 때 한 번(덮개 뒤에서)
   // 하천 수면 — 하도 셀 위에 얇은 판을 덮어 물길이 눈에 보이게 한다
   if(riverMesh){ scene.remove(riverMesh); riverMesh.geometry.dispose(); }
