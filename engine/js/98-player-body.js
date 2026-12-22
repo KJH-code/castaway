@@ -54,12 +54,10 @@ function pbLineMat(){
 }
 
 /* ── 짓기 — 지오메트리 · 재질 · 쉼 방향은 한 벌을 모든 몸이 나눠 쓴다(사람 · AI 플레이어 98-bots.js) ── */
-const PBK={geo:null, mats:null, line:null, R:null, dir:{}, Lt:0.22, Ls:0.19, footH:0.11, hip0:0.52, holdOfs:null, failed:false};
-function pbShared(){
-  if(PBK.geo) return true;
-  if(PBK.failed||typeof PLAYER_MESH==='undefined') return false;
-  try{
-    const D=PLAYER_MESH, nv=D.nv, raw=Uint8Array.from(atob(D.b),c=>c.charCodeAt(0)), buf=raw.buffer;
+const PBK={geo:null, geoLo:null, mats:null, line:null, R:null, dir:{}, Lt:0.22, Ls:0.19, footH:0.11, hip0:0.52, holdOfs:null, failed:false};
+/* 담긴 메시 하나를 푼다(가까운 것 · 먼 것 둘이 같은 꼴) */
+function pbDecode(D){
+    const nv=D.nv, raw=Uint8Array.from(atob(D.b),c=>c.charCodeAt(0)), buf=raw.buffer;
     const pb=(nv*6+3)&~3, nb=(nv*3+3)&~3, ub=nv*4, sb=nv*4;
     const q=new Uint16Array(buf,0,nv*3), nq=new Int8Array(buf,pb,nv*3), uq=new Uint16Array(buf,pb+nb,nv*2);
     const si=new Uint8Array(buf,pb+nb+ub,nv*4), sw=new Uint8Array(buf,pb+nb+ub+sb,nv*4);
@@ -76,6 +74,14 @@ function pbShared(){
     geo.setIndex(new THREE.BufferAttribute(ix,1));
     for(const [st,cnt,m] of D.groups) geo.addGroup(st,cnt,m);
     geo.computeBoundingSphere();
+    return geo;
+}
+function pbShared(){
+  if(PBK.geo) return true;
+  if(PBK.failed||typeof PLAYER_MESH==='undefined') return false;
+  try{
+    const D=PLAYER_MESH, geo=pbDecode(D);
+    if(D.lo) PBK.geoLo=pbDecode(D.lo);                                     // 먼 몸(2,500 세모 — AI 플레이어가 12 m 밖에서)
     /* 뼈의 쉼 자리 — 돌림 없이 자리만(그래서 마디 방향 = 세계 방향) */
     const R={}; for(const [n,,at] of D.bones) R[n]=new THREE.Vector3(at[0],at[1],at[2]);
     const d=(a,b)=>new THREE.Vector3().subVectors(b,a).normalize();
@@ -92,7 +98,7 @@ function pbShared(){
   return !!PBK.geo;
 }
 /* 몸 하나 — 뼈 · 껍데기 · 테두리 · 손에 든 것 자리 · 자세 상태. scene 에 붙이는 것은 부르는 쪽이 */
-function pbMakeBody(name){
+function pbMakeBody(name,withLo){
   const D=PLAYER_MESH, R=PBK.R, bone={}, bones=[];
   for(const [n,p] of D.bones){
     const b=new THREE.Bone(); b.name=n; bone[n]=b;
@@ -105,8 +111,10 @@ function pbMakeBody(name){
   mesh.bind(new THREE.Skeleton(bones));
   const line=new THREE.SkinnedMesh(PBK.geo,PBK.line); line.frustumCulled=false; line.userData.lightRole='none';
   line.bind(mesh.skeleton,mesh.bindMatrix); rig.add(line);
+  let lo=null;                                                              // 먼 몸 — 같은 뼈에 묶는다(AI 플레이어만 · 사람은 늘 가까운 몸)
+  if(withLo&&PBK.geoLo){ lo=new THREE.SkinnedMesh(PBK.geoLo,PBK.mats); lo.frustumCulled=false; lo.visible=false; lo.bind(mesh.skeleton,mesh.bindMatrix); rig.add(lo); }
   const hold=new THREE.Group(); hold.position.copy(PBK.holdOfs); bone.handR.add(hold);
-  return {rig, mesh, line, bone, hold, holdId:undefined, holdFx:null, cur:pbPose(), tg:pbPose(), t:0, ph:0, roll:-1, punch:null, chop:0};
+  return {rig, mesh, line, lo, bone, hold, holdId:undefined, holdFx:null, cur:pbPose(), tg:pbPose(), t:0, ph:0, roll:-1, punch:null, chop:0};
 }
 /* 몸짓을 고르는 상태 — 사람은 pbPlayerState 가 게임에서, AI 플레이어는 제 머리(98-bots.js)가 채운다 */
 function pbState(){ return {vel:new THREE.Vector3(), yaw:0, pitch:0, grounded:true, swim:false, crouch:false, dead:false, climb:false, gather:false,
@@ -245,15 +253,21 @@ function pbApply(B,P){
     Bn['foot'+s].quaternion.setFromUnitVectors(D['foot'+s],_pbZ.normalize());
   }
 }
+/* 든 것의 모형 — 몸마다 아이템마다 한 번만 빚어 손에 숨겨 둔다 */
+function pbHoldGet(B,id){
+  const C=B.holdC||(B.holdC={}); if(C[id]!==undefined) return C[id];
+  const F=WEAPON_FX[id]; C[id]=null; if(!F) return null;
+  try{ const r=F(); r.mesh.position.y-=r.grip||0; const g=new THREE.Group(); g.add(r.mesh); g.visible=false; B.hold.add(g);
+    g.userData.gun=!!(ITEMS[id]&&ITEMS[id].tool&&ITEMS[id].tool.gun);
+    g.traverse(o=>{ if(o.name==='flash'||o.name==='tip') o.visible=false; }); C[id]=g; }catch(e){ console.warn('[사람 몸] 든 것',e); }
+  return C[id];
+}
 /* 든 것 — 주먹 축(아래팔을 몸의 오른쪽 축으로 90° 돌린 방향)이 물건의 +Y. 총은 아래팔 방향이 총열(+Y) */
 function pbHold(B,id){
   id=id||null;
   if(B.holdId!==id){
-    B.holdId=id; if(B.holdFx){ B.hold.remove(B.holdFx); B.holdFx=null; }
-    const F=id&&WEAPON_FX[id];
-    if(F){ try{ const r=F(); r.mesh.position.y-=r.grip||0; const g=new THREE.Group(); g.add(r.mesh); B.holdFx=g; B.hold.add(g);
-      g.userData.gun=!!(ITEMS[id]&&ITEMS[id].tool&&ITEMS[id].tool.gun);
-      g.traverse(o=>{ if(o.name==='flash'||o.name==='tip') o.visible=false; }); }catch(e){ console.warn('[사람 몸] 든 것',e); } }
+    B.holdId=id; if(B.holdFx){ B.holdFx.visible=false; B.holdFx=null; }
+    const g=id&&pbHoldGet(B,id); if(g){ g.visible=true; B.holdFx=g; }      // 한 번 빚은 것은 숨겨 두고 다시 쓴다(바꿀 때마다 빚으면 쓰레기 · 첫 그림에 셰이더를 짠다)
   }
   if(!B.holdFx) return;
   const Bn=B.bone; B.rig.updateMatrixWorld(true);
