@@ -292,6 +292,9 @@ const LIGHT={
       if(Math.hypot(x-this._c.x,z-this._c.z)<(l.distance||30)+r+1) l.shadow.needsUpdate=true;
     }
   },
+  /* 해 그림자 지도를 다시 그리는 가장 짧은 사이(초) — 2026-12-22 FPS: 걸으면 나무 칸의 단계 · 사람 몸 · 상자 옮김이 저마다 불러 숲에서 초당 17번 · 한 번에 176만 세모
+     (그 프레임은 일감이 두 배)였다. 부르는 것은 `_sunDirty` 에 모아 두고 초당 8번까지만 · 자동 품질이 낮으면 초당 2.5번까지 드물게. 지도와 상자 자리는 같이 바뀌므로 어긋나지 않는다 */
+  sunGap(){ const k=typeof QUAL==='undefined'?1:QUAL.k; return 0.12+0.28*clamp((1-k)/0.75,0,1); },
   update(dt){
     const Q=this.QUAL[this.q];
     this.flush();
@@ -331,8 +334,9 @@ const LIGHT={
          '해가 돌았다'고 다시 그렸다 — 지난번에 써 둔 자리 그대로면 지난 방향을 쓴다 */
       if(!sun.position.equals(this._lp)) this._w.copy(sun.position).normalize();
       this._age+=dt||0;
-      if(cx!==this._cx||cz!==this._cz||this._sunDirty||this._w.dot(this._dir)<SUN_TURN_COS
-         ||this._age>SUN_AGE||!sun.shadow.map){
+      const deep=typeof SURF!=='undefined'&&SURF.hide&&sun.shadow.map;            // 땅속 깊이 — 해가 안 드니 지도를 그대로 둔다(나오면 surfTick 이 dirty · 2026-12-22)
+      if(!deep&&(cx!==this._cx||cz!==this._cz||this._sunDirty||this._w.dot(this._dir)<SUN_TURN_COS
+         ||this._age>SUN_AGE||!sun.shadow.map)&&(this._age>=this.sunGap()||!sun.shadow.map)){
         this._cx=cx; this._cz=cz; this._cy=heightAt(cx,cz); this._dir.copy(this._w);
         sun.shadow.needsUpdate=true; this._sunDirty=false; this._age=0; this.stats.sun++;
       }

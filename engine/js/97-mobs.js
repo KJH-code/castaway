@@ -202,6 +202,59 @@ function mobBlob(r){
     MON.blob={geo:new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2), mat:new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false})}; }
   const m=new THREE.Mesh(MON.blob.geo,MON.blob.mat); m.scale.set(r*2,1,r*2); m.userData.lightRole='none'; m.renderOrder=3; m.visible=false; scene.add(m); return m;
 }
+/* ── 몸의 먼 단계(2026-12-22 FPS) ─────────────────────────────────────────────
+   다지류 한 마리가 37.7만 세모 · 스킨워커 6.5만 · 양 5.6만 · 가고일 4.9만인데 먼 단계가 없고 화면 밖(뒤통수)에서도 다 그렸다 — 300 m 밖 다지류 하나가 한 장의 4분의 1.
+   섬을 지을 때 세모 순서표(index)만 새로 짠 가벼운 단계 둘을 만든다(`mobLodGeo` — 꼭짓점을 칸으로 묶어 칸마다 하나만 남긴다 · 속성 · 뼈 무게는 그대로 나눠 쓴다).
+   묶을 때 **으뜸 뼈가 다르면 안 묶는다** — 다리 꼭짓점이 몸통 것에 붙으면 걸을 때 세모가 찢어진다. 단계는 화면에서의 크기(화소)로 고르고(`renderH` — 캠코더 그림판 높이),
+   화면 밖이면 층으로 거른다(`setSeen` — visible 은 몹마다 제가 쓴다). 몸의 자리 · 크기는 뼈에서 잰다(다지류는 메시가 원점에 있고 뼈만 돌아다닌다) */
+const MOBLOD={list:[], geo:new Map(), px:[230,70], keep:[0.22,0.06], cap:[45000,9000], on:true};
+function mobLodGeo(geo,want){
+  const P=geo.attributes.position, SI=geo.attributes.skinIndex, SW=geo.attributes.skinWeight, I=geo.index?geo.index.array:null, nv=P.count, ni=I?I.length:nv;
+  if(ni/3<=want*1.3) return null;
+  let x0=1e9,y0=1e9,z0=1e9,x1=-1e9,y1=-1e9,z1=-1e9;
+  const X=new Float32Array(nv), Y=new Float32Array(nv), Z=new Float32Array(nv), D=new Uint16Array(nv);
+  for(let i=0;i<nv;i++){ const x=X[i]=P.getX(i), y=Y[i]=P.getY(i), z=Z[i]=P.getZ(i); if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; if(z<z0)z0=z; if(z>z1)z1=z;
+    if(SI){ let b=SI.getX(i), w=SW.getX(i), t=SW.getY(i); if(t>w){ w=t; b=SI.getY(i); } t=SW.getZ(i); if(t>w){ w=t; b=SI.getZ(i); } t=SW.getW(i); if(t>w) b=SI.getW(i); D[i]=b; } }
+  const L=Math.max(x1-x0,y1-y0,z1-z0)||1, rep=new Uint32Array(nv);
+  const pass=cell=>{ const M=new Map(), nx=Math.ceil((x1-x0)/cell)+1, ny=Math.ceil((y1-y0)/cell)+1, nz=Math.ceil((z1-z0)/cell)+1;
+    for(let i=0;i<nv;i++){ const k=(((D[i]*nz+Math.floor((Z[i]-z0)/cell))*ny+Math.floor((Y[i]-y0)/cell))*nx)+Math.floor((X[i]-x0)/cell); const r=M.get(k); if(r===undefined){ M.set(k,i); rep[i]=i; } else rep[i]=r; }
+    const O=[], seen=new Set();
+    for(let q=0;q<ni;q+=3){ const a=rep[I?I[q]:q], b=rep[I?I[q+1]:q+1], c=rep[I?I[q+2]:q+2]; if(a===b||b===c||a===c) continue;
+if(nv<200000){ const k=a<b&&a<c?a+nv*(b+nv*c):b<c?b+nv*(c+nv*a):c+nv*(a+nv*b); if(seen.has(k)) continue; seen.add(k); }   // 겹친 세모는 하나만(도는 차례는 지킨다 · nv³ 이 2^53 밑일 때만)
+      O.push(a,b,c); }
+    return O; };
+  /* 칸 크기를 네 번까지 맞춘다 — 세모 수는 칸의 제곱에 반비례한다 */
+  let cell=L*Math.sqrt(1/Math.max(want,100))*1.2, O=null;
+  for(let t=0;t<4;t++){ O=pass(cell); const r=O.length/3/want; if(r>0.75&&r<1.3) break; cell*=Math.sqrt(clamp(r,0.1,10)); }
+  const g=new THREE.BufferGeometry(); for(const k in geo.attributes) g.setAttribute(k,geo.attributes[k]);
+  for(const k in geo.morphAttributes) return null;
+  g.setIndex(new THREE.BufferAttribute(nv>65535?new Uint32Array(O):new Uint16Array(O),1)); g.boundingSphere=geo.boundingSphere; g.boundingBox=geo.boundingBox; g.userData=geo.userData;
+  return g;
+}
+/* 몸 하나를 맡긴다 — 같은 지오메트리는 한 번만 짠다 */
+function mobLodAdd(mesh){
+  if(!mesh||!mesh.isSkinnedMesh||MOBLOD.list.some(e=>e.mesh===mesh)) return;
+  const g=mesh.geometry; let L=MOBLOD.geo.get(g.uuid);
+  if(!L){ const n=(g.index?g.index.count:g.attributes.position.count)/3; L=[g,null,null];
+    try{ L[1]=mobLodGeo(g,Math.min(MOBLOD.cap[0],n*MOBLOD.keep[0]))||g; L[2]=mobLodGeo(g,Math.min(MOBLOD.cap[1],n*MOBLOD.keep[1]))||L[1]; }catch(e){ console.error('[몸 단계]',e); L[1]=L[1]||g; L[2]=L[2]||L[1]; }
+    MOBLOD.geo.set(g.uuid,L); }
+  MOBLOD.list.push({mesh,L,lv:0});
+}
+const _mlF=new THREE.Frustum(), _mlM=new THREE.Matrix4(), _mlS=new THREE.Sphere();
+function mobLodTick(){
+  if(!MOBLOD.on||!MOBLOD.list.length) return;
+  let ready=false; const cp=camera.position, K=renderH()/(2*Math.tan(camera.fov*Math.PI/360));
+  for(const e of MOBLOD.list){ const m=e.mesh; let v=m.visible; for(let p=m.parent;v&&p;p=p.parent) v=p.visible; if(!v) continue;
+    if(!ready){ ready=true; camera.updateMatrixWorld(); _mlM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse); _mlF.setFromProjectionMatrix(_mlM); }
+    let x0=1e9,y0=1e9,z0=1e9,x1=-1e9,y1=-1e9,z1=-1e9;
+    for(const b of m.skeleton.bones){ const a=b.matrixWorld.elements, x=a[12], y=a[13], z=a[14]; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; if(z<z0)z0=z; if(z>z1)z1=z; }
+    const c=_mlS.center.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2), R=Math.hypot(x1-x0,y1-y0,z1-z0)/2, d=Math.max(0.5,c.distanceTo(cp)-R), px=2*R*K/d;
+    _mlS.radius=R*1.35+1.5;                                                   // 뼈 끝 밖의 살(발톱 · 날개막) · 한 프레임 늦은 뼈 자리
+    setSeen(m,_mlF.intersectsSphere(_mlS));
+    const H=MOBLOD.px, k=e.lv; let lv=px>H[0]*(k<1?0.9:1.1)?0:px>H[1]*(k<2?0.9:1.1)?1:2;    // 경계에서 오락가락하지 않게
+    if(lv!==k||m.geometry!==e.L[lv]){ e.lv=lv; m.geometry=e.L[lv]; }
+  }
+}
 function mobsBuild(){
   for(const m of [...MON.crawl,...MON.garg,...MON.mim,...MON.bear]){ mobRegister(m,false); m.active=false; m.alive=false; mobHide(m); }
   for(const sp of MON.spd) mimSpiderOff(sp);
@@ -242,6 +295,8 @@ function mobsBuild(){
     /* 아르크토스 셋 — 기하는 나눠 쓰고 뼈 · 재질(맞으면 붉게 뜬다)은 마리마다 */
     { const geo=parseGLB_bear(mobB64(BEAR_GLB)); for(let i=0;i<4;i++) MON.bear.push(bearMake(geo)); }
     if(typeof wyvBuild==='function') wyvBuild();                               // 애쉬스케일 — 97-wyvern.js
+    for(const m of MON.crawl) mobLodAdd(m.cr.mesh); for(const g of MON.garg) mobLodAdd(g.mesh); for(const m of MON.mim) m.rig.traverse(mobLodAdd); for(const b of MON.bear) mobLodAdd(b.body.mesh);
+    if(typeof WYVS!=='undefined') for(const w of WYVS) if(w.lodMesh) mobLodAdd(w.lodMesh());
     MON.built=true;
   }catch(e){ console.error('[몬스터]',e); }
 }
@@ -373,7 +428,7 @@ function updateMobs(dt){
   mobCamera(dt);
   if(typeof animalsUpdate==='function') animalsUpdate(dt);                  // 들짐승(97-animals.js)
   if(typeof sheepUpdate==='function') sheepUpdate(dt);                      // 양(97-sheep.js) — 몬스터 수 · 지형 판과 상관없이
-  if(!MON.built||(P.tv|0)<8) return;
+  if(!MON.built||(P.tv|0)<8){ mobLodTick(); return; }                        // 양만 있는 옛 섬
   const k=MON.k;
   MON.spawnT-=dt; if(MON.spawnT<=0){ MON.spawnT=1.2; mobSpawner(k); }
   for(const m of MON.crawl) if(m.active) crawlTick(m,dt);
@@ -384,6 +439,7 @@ function updateMobs(dt){
   for(const sp of MON.spd) if(sp.active) mimSpiderTick(sp,dt);
   mimSpiderSeparate();
   mobSeparate(dt);
+  mobLodTick();
 }
 /* 화면 흔들림(맞았을 때) · 휘두를 때의 시점 움찔(ATK.kick — 74-icons-guns.js) — 사람 시점(updatePlayer)을 세운 뒤에 얹는다 */
 function mobCamera(dt){

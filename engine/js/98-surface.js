@@ -39,7 +39,8 @@ SURF.when.push(()=>{
 });
 
 /* 뿌리 객체에서 scene 에 바로 붙은 Object3D 를 찾는다 — 모듈마다 메시를 담는 자리가 달라 얕게 훑는다. 수만 개짜리 표는 건너뛴다 */
-const SURF_SKIP=new Set(['picks','cols','taken','grid','list','boxes','cg','ix','look','drift','schools','flocks','perched','nests','hives','fallen','pools','geysers','P','tl','kn','pend','ref','sites','U']);
+const SURF_SKIP=new Set(['picks','cols','taken','grid','list','boxes','cg','ix','look','drift','schools','flocks','perched','nests','hives','fallen','pools','geysers','P','tl','kn','pend','ref','sites','U',
+  'tg','vis','ps','fell','cand']);   // 2026-12-22 — 나무 칸 격자(FLORA.tg · vis)가 한도 4만을 혼자 다 써 폭포 · 신전 …이 목록에 못 들고 땅속에서도 그려졌다: 그루 · 칸 표를 새로 만들면 여기에도
 function surfWalk(o,out,seen,d){
   if(!o||typeof o!=='object'||seen.has(o)||d>6||seen.size>40000) return;
   seen.add(o);
@@ -97,7 +98,8 @@ function surfTick(dt){
   if(h&&!SURF.hide){ SURF.hide=true; SURF.list=surfList(); SURF.t=0; SURF.nc=scene.children.length; }
   else if(h){ SURF.t+=dt; if(SURF.nc!==scene.children.length||SURF.t>=10){ SURF.t=0; SURF.list=surfList(); SURF.nc=scene.children.length; } }
   else if(SURF.hide){
-    SURF.hide=false; SURF.list=[]; SURF.t=0;
+    SURF.hide=false; SURF.list=[]; SURF.t=0; if(typeof LIGHT!=='undefined') LIGHT.dirty();   // 땅속에선 해 그림자를 안 그렸다(40-light.js)
+   
     if(typeof qualApply==='function') qualApply();       // 나무 칸 보이기(_tvForce)와 식생(FLORA.far/near.cx)을 곧바로 다시 센다
   }
 }

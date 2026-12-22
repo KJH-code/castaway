@@ -57,7 +57,7 @@ app.whenReady().then(async () => { if (app.dock) app.dock.hide();
             const k=c.length?c.map(x=>x[0]).join('+'):'gpu/other'; S.spikes[k]=(S.spikes[k]||0)+1; if(d>(S.max||0)){ S.max=d; S.maxWhy=c.map(x=>x[0]+':'+x[1].toFixed(1)).join(' '); } }
           S.prog=pr; S.cur={}; })(); }
       (function spin(){ requestAnimationFrame(spin); const n=performance.now(), d=Math.min(0.05,(n-(spin.t||n))/1000); spin.t=n;
-        PL.yaw+=window.__yawR*d; if(window.__pitchF) PL.pitch=-0.1+0.35*Math.sin(n/1000*window.__pitchF);
+        PL.yaw+=window.__yawR*d; if(window.__walk){ keys[window.__walk]=true; PL.yaw-=window.__yawR*d*0.7; } if(window.__pitchF) PL.pitch=-0.1+0.35*Math.sin(n/1000*window.__pitchF);
         PL.hp=PL.hpMax||100; if('food' in PL) PL.food=100; if('water' in PL) PL.water=100; if('stam' in PL) PL.stam=100; })();
     })()`);
     const scen = [
@@ -74,9 +74,13 @@ app.whenReady().then(async () => { if (app.dock) app.dock.hide();
       ['swim',      `const s=__spot(B.BEACH,0); let x=s[0], z=s[1]; for(let k=0;k<400&&heightAt(x,z)>-2.5;k++){ x+=(x>0?1:-1)*3; } PL.pos.set(x,0.2,z); PL.vel.set(0,0,0); __hour(11);`],
       ['underwater',`const s=__spot(B.BEACH,0); let x=s[0], z=s[1]; for(let k=0;k<400&&heightAt(x,z)>-6;k++){ x+=(x>0?1:-1)*3; } PL.pos.set(x,-3,z); PL.vel.set(0,0,0); __hour(11);`],
       ['under',     `const c=UNDER.ch.find(c=>!c.adit)||UNDER.ch[0]; if(c){ const q=underQ(c.x,c.z,true); PL.pos.set(c.x,q.f+0.3,c.z); PL.under=true; PL.vel.set(0,0,0); } __hour(11); window.__note={rooms:UNDER.ch.length};`],
+      ['caveMouth', `const c=CAVES.find(c=>c.tv===10&&c.mouths&&c.mouths.length&&!c.mouths[0].sky); if(c){ const m=c.mouths[0], ex=m.x+Math.cos(m.yaw)*8, ez=m.z+Math.sin(m.yaw)*8; __go(ex,ez); PL.yaw=Math.atan2(-(m.x-ex),-(m.z-ez)); window.__note={kind:c.kind,n:CAVES.length}; } else window.__note='no cave'; __hour(11);`],
+      ['caveIn',    `const c=CAVES.filter(c=>c.tv===10&&c.rooms.length).sort((a,b)=>b.rooms.length-a.rooms.length)[0]; if(c){ const r=c.rooms.slice().sort((a,b)=>(b.R||b.r||0)-(a.R||a.r||0))[0], q=cv10Field(c,r.x,r.z); const put=()=>{ PL.under=false; UNDER.u=0; PL.pos.set(r.x,q.f+0.3,r.z); PL.vel.set(0,0,0); PL.camY=undefined; }, f=q.f; put(); await W(2500); PL.pos.set(r.x,f+0.3,r.z); PL.vel.set(0,0,0); PL.camY=undefined; window.__note={kind:c.kind,rooms:c.rooms.length,f:+f.toFixed(1),ground:+heightAt(r.x,r.z).toFixed(1)}; } else window.__note='no cave'; __hour(11);`],
       ['night',     `const s=__spot(B.BROADLEAF); __go(s[0],s[1]); __hour(23);`],
       ['rain',      `const s=__spot(B.BROADLEAF); __go(s[0],s[1]); const h=__rainHour(); window.__note=h;`],
       ['sweep',     `const s=__spot(B.BROADLEAF); __go(s[0],s[1]); __hour(11); window.__yawR=9; window.__pitchF=3.1;`],
+      ['walk',      `const s=__spot(B.BROADLEAF); __go(s[0],s[1]); __hour(11); __walk='fwd';`],
+      ['walkMeadow',`const s=__spot(B.MEADOW); __go(s[0],s[1]); __hour(11); __walk='fwd';`],
       ['fall',      `const L=FALLS.list.filter(f=>f.pl), f=L[(+window.__fi||0)%L.length]; const lipx=f.px+f.ux*f.aH, lipz=f.pz+f.uz*f.aH, dx=f.lx-lipx, dz=f.lz-lipz, l=Math.hypot(dx,dz)||1, D=+window.__fd||45;
                      const x=f.lx+dx/l*D, z=f.lz+dz/l*D; __go(x,z); PL.yaw=Math.atan2(dx,dz); PL.pitch=+(window.__fp||0.05); if(window.__fly){ DEV.on=true; PL.pos.y+=+window.__fly; } __yawR=0; __hour(11); window.__note={n:L.length, drop:+(f.y0-f.py).toFixed(1), w:f.w, at:[Math.round(lipx),Math.round(lipz)]};`],
       ['sweepMeadow',`const s=__spot(B.MEADOW); __go(s[0],s[1]); __hour(11); window.__yawR=9; window.__pitchF=3.1;`],
@@ -100,13 +104,13 @@ app.whenReady().then(async () => { if (app.dock) app.dock.hide();
     };
     const list = ONLY.length ? ONLY.map(n => { const [a, b] = n.split('~'); const s = scen.find(x => x[0] === a); const t = b ? b.split('+').map(k => TRY[k]) : null; return s && [n, s[1], t && [t.map(x => x[0]).join('\n'), t.map(x => x[1]).reverse().join('\n')]]; }).filter(Boolean) : scen;
     for (const [name, js, tr] of list) {
-      const r = await run(`(async()=>{ const W=ms=>new Promise(r=>setTimeout(r,ms)); window.__fi=${JSON.stringify(process.env.CASTAWAY_FI||'0')}; window.__fd=${JSON.stringify(process.env.CASTAWAY_FD||'45')};window.__fly=${JSON.stringify(process.env.CASTAWAY_FLY||'')}; window.__fp=${JSON.stringify(process.env.CASTAWAY_FP||'0.05')}; window.__yawR=0.5; window.__pitchF=0; PL.pitch=-0.08; window.__note=undefined;
+      const r = await run(`(async()=>{ const W=ms=>new Promise(r=>setTimeout(r,ms)); window.__fi=${JSON.stringify(process.env.CASTAWAY_FI||'0')}; window.__fd=${JSON.stringify(process.env.CASTAWAY_FD||'45')};window.__fly=${JSON.stringify(process.env.CASTAWAY_FLY||'')}; window.__fp=${JSON.stringify(process.env.CASTAWAY_FP||'0.05')}; window.__yawR=0.5; window.__pitchF=0; window.__walk=''; for(const k in keys) keys[k]=false; PL.pitch=-0.08; window.__note=undefined;
         try{ ${js} }catch(e){ return JSON.stringify({name:'${name}',error:e.message}); }
         await W(4000);
         ${tr ? tr[0] : ''}
         __S.spikes={}; __S.n=0; __S.max=0; __S.maxWhy=''; __S.on=true;
         const A=__A; A.sec.fill(0); A.dcM=[0,0]; A.dcS=[0,0]; A.nf=0; PERF.reset(performance.now()); A.dcM=[0,0]; A.dcS=[0,0]; A.nf=0;
-        const g0=PERF.gpu.tot, gn0=PERF.gpu.totN, ft=[]; let p=performance.now(), on=true, fr=0;
+        const sun0=LIGHT.stats.sun, px0=PL.pos.x, pz0=PL.pos.z; const g0=PERF.gpu.tot, gn0=PERF.gpu.totN, ft=[]; let p=performance.now(), on=true, fr=0;
         (function f(){ if(!on) return; requestAnimationFrame(f); const n=performance.now(); ft.push(n-p); p=n; fr++; })();
         await W(${DUR * 1000}); on=false; PERF.reset(performance.now());
         ${tr ? tr[1] : ''}
@@ -115,7 +119,7 @@ app.whenReady().then(async () => { if (app.dock) app.dock.hide();
         return JSON.stringify({name:'${name}', fps:+(n*1000/tot).toFixed(1), p50:q(0.5), p99:q(0.99), max:+s[n-1].toFixed(1), hitch:ft.filter(v=>v>20).length,
           cpu:[...A.sec].map(v=>+(v/fr).toFixed(2)), gpu:PERF.gpu.totN>gn0?+((PERF.gpu.tot-g0)/(PERF.gpu.totN-gn0)).toFixed(1):null,
           calls:Math.round(A.dcM[0]/nf), tri:Math.round(A.dcM[1]/nf/1000)+'k', sh:Math.round(A.dcS[0]/nf)+'/'+Math.round(A.dcS[1]/nf/1000)+'k',
-          q:QUAL.k, at:[Math.round(PL.pos.x),Math.round(PL.pos.y),Math.round(PL.pos.z)], swim:!!PL.swim, under:!!PL.under, note:window.__note, spikes:(__S.on=false, Object.entries(__S.spikes).sort((a,b)=>b[1]-a[1]).slice(0,6)), worst:__S.maxWhy,
+          sun:+((LIGHT.stats.sun-sun0)/(tot/1000)).toFixed(1), sunTri:Math.round(A.dcS[1]/Math.max(1,LIGHT.stats.sun-sun0)/1000)+'k', moved:Math.round(Math.hypot(PL.pos.x-px0,PL.pos.z-pz0)), q:QUAL.k, at:[Math.round(PL.pos.x),Math.round(PL.pos.y),Math.round(PL.pos.z)], swim:!!PL.swim, under:!!PL.under, cave:!!PL.cave, note:window.__note, spikes:(__S.on=false, Object.entries(__S.spikes).sort((a,b)=>b[1]-a[1]).slice(0,6)), worst:__S.maxWhy,
           rf:window.__RF&&(()=>{ const R=window.__RF, m=a=>{ const s=a.slice().sort((x,y)=>x-y); return [+s[s.length>>1].toFixed(1), +s[Math.floor(s.length*0.95)].toFixed(1)]; }; const o={sub:m(R.sub), gpu:m(R.gpu), shadowLights:R.sh, shadowFrames:R.shF, n:R.sub.length}; window.__RF=null; return o; })()}); })()`);
       console.log('BB ' + r);
       if (process.env.CASTAWAY_SHOT) { await run('(async()=>{ __yawR=0; if(PERF.on) PERF.toggle(); await new Promise(r=>setTimeout(r,1500)); })()'); const img = await win.webContents.capturePage(); require('fs').writeFileSync(path.join(process.env.CASTAWAY_SHOT, name.replace(/[^a-z0-9~_-]/gi,'_') + (process.env.CASTAWAY_TAG||'') + '.png'), img.resize({ width: 960 }).toPNG()); }
