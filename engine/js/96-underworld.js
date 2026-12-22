@@ -208,6 +208,8 @@ function underSeaCaves(rnd){
     /* 입구는 벼랑 발치보다 바깥(모래 · 얕은 물 위)에 둔다 — 벼랑 속에 두면 굴에 든 뒤 돌아 나올 때 입구 앞이 바위로 막혔다(2026-11-06 사용자 '들어가면 벽이 생겨 못 나온다') */
     const mx=cx-ux*(a+2.5), mz=cz-uz*(a+2.5);
     if(UNDER.dol.some(d=>Math.hypot(d.mx-mx,d.mz-mz)<900)||(LANDING&&Math.hypot(LANDING.x-mx,LANDING.z-mz)<350)) continue;
+    /* 판 17 — 강 · 급류가 굴 위나 입구 앞을 지나는 자리는 버린다(강이 판 골짜기에 굴길 지붕이 뚫려 하늘이 비쳤다 — CASTAWAY 2724,573) */
+    if((P.tv|0)>=17){ let wet=false; for(let t=-20;t<=70&&!wet;t+=CELL) for(let o=-30;o<=30;o+=CELL){ const X=Math.floor((mx+ux*t+vx*o)/CELL+N/2), Z=Math.floor((mz+uz*t+vz*o)/CELL+N/2); if(X>=0&&Z>=0&&X<N&&Z<N&&F.river[Z*N+X]){ wet=true; break; } } if(wet) continue; }
     const Fm=0.6, w=3.6+rnd()*1.2, ah=5.5+rnd()*2, Hr=14+rnd()*5, g=0.24;
     /* 지붕 — 안으로 40 m 까지 땅이 굴 천장보다 4 m 넘게 높아야 */
     let roof=true; for(let t=9;t<=46&&roof;t+=3) if(heightAt(mx+ux*t,mz+uz*t)<Fm-g*t+ah+4) roof=false;   // 입구에서 벼랑 발치(2.5 m)를 지난 뒤부터
